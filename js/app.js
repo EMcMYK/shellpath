@@ -53,6 +53,7 @@
     if (S.lastDay && dayDiff(S.lastDay, dayKey()) > 1) S.streak = 0;
     if (S.dailyDay !== dayKey()) { S.dailyXp = 0; S.dailyDay = dayKey(); }
   }
+  S.hearts = Math.max(0, Math.min(MAX_HEARTS, Number(S.hearts) || 0));
   tick(); save();
 
   function earn(xp) {
@@ -81,6 +82,41 @@
   const currentId = () => { const x = FLAT.find((f) => !S.done[f.lesson.id]); return x ? x.lesson.id : null; };
   const doneCount = () => FLAT.filter((f) => S.done[f.lesson.id]).length;
 
+  /* ---------- Review pool ----------
+     Every quiz and fill question, plus a recall question for key hands-on tasks, can come back
+     later as review. Each has a stable id so we can remember which ones the player missed. */
+  const REVIEW = [];
+  FLAT.forEach((f, fi) => {
+    if (f.lesson.challenge) return;
+    f.lesson.steps.forEach((s, si) => {
+      s._id = f.lesson.id + '#' + si;
+      if (s.type === 'quiz' || s.type === 'fill') REVIEW.push({ id: s._id, fi, step: s });
+      else if (s.type === 'task' && s.recall) REVIEW.push({ id: s._id, fi, step: { type: 'fill', q: s.recall.q, answers: s.recall.answers, hint: s.recall.hint } });
+    });
+  });
+  const missed = (id) => (S.missed && S.missed[id]) || 0;
+  function bumpMissed(id, d) {
+    if (!id) return;
+    S.missed = S.missed || {};
+    const v = Math.max(0, missed(id) + d);
+    if (v) S.missed[id] = v; else delete S.missed[id];
+    save();
+  }
+  // Weighted pick without replacement: missed questions come back much more often,
+  // and recent lessons a little more than old ones.
+  function pickReview(pool, n, nowFi) {
+    const items = pool.map((r) => ({ r, w: 1 + 4 * missed(r.id) + (nowFi !== undefined && nowFi - r.fi <= 3 ? 1 : 0) }));
+    const out = [];
+    while (out.length < n && items.length) {
+      const total = items.reduce((a, x) => a + x.w, 0);
+      let x = Math.random() * total; let k = 0;
+      while (k < items.length - 1 && (x -= items[k].w) > 0) k++;
+      const { r } = items.splice(k, 1)[0];
+      out.push(Object.assign({}, r.step, { review: true, _id: r.id, from: FLAT[r.fi], _order: null }));
+    }
+    return out;
+  }
+
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const termHTML = (s) => esc(s).replace(/\x01d/g, '<span class="t-dir">').replace(/\x01x/g, '<span class="t-exe">').replace(/\x01m/g, '<span class="t-match">').replace(/\x02/g, '</span>');
   const normCmd = (s) => s.trim().replace(/["']/g, '').replace(/\s+/g, ' ').toLowerCase();
@@ -90,7 +126,7 @@
     const f = total ? Math.round((n / total) * width) : 0;
     return `[<span class="fill-c">${'#'.repeat(f)}</span><span class="dim">${'.'.repeat(width - f)}</span>]`;
   };
-  const hpHTML = () => `<span class="hp" aria-label="${S.hearts} of ${MAX_HEARTS} hearts">${'♥'.repeat(S.hearts)}<span class="off">${'♥'.repeat(MAX_HEARTS - S.hearts)}</span></span>`;
+  const hpHTML = () => { const h = Math.max(0, Math.min(MAX_HEARTS, S.hearts)); return `<span class="hp" aria-label="${h} of ${MAX_HEARTS} hearts">${'♥'.repeat(h)}<span class="off">${'♥'.repeat(MAX_HEARTS - h)}</span></span>`; };
   const isTouch = () => window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 
   /* ---------- Status bar ---------- */
@@ -249,6 +285,9 @@
         '  start       play the next lesson (or just press Enter)',
         '  play 2.1    play lesson 2.1 (or click it in the tree)',
         '  practice    review old questions and earn back 1 hp',
+        '',
+        'lessons mix in REVIEW questions from earlier lessons.',
+        'ones you got wrong come back more often until you nail them.',
         '  status      show your stats',
         '  reset       wipe all progress',
         '',
@@ -330,22 +369,52 @@
     const f = FLAT.find((x) => x.lesson.id === id);
     tick();
     if (S.hearts <= 0 && !f.lesson.challenge) return renderNoHearts();
-    const steps = f.lesson.challenge ? [{ type: 'challenge' }] : f.lesson.steps.slice();
-    L = { unit: f.unit, lesson: f.lesson, num: f.num, queue: steps, pos: 0, answered: 0, mistakes: 0, startedAt: Date.now(), practice: false, rankBefore: rankOf(S.xp) };
+    const steps = f.lesson.challenge ? [{ type: 'challenge' }] : mixInReview(f.lesson.steps.slice(), FLAT.indexOf(f));
+    L = { unit: f.unit, lesson: f.lesson, num: f.num, queue: steps, pos: 0, answered: 0, mistakes: 0, startedAt: Date.now(), practice: false, rankBefore: rankOf(S.xp), reviewTotal: 0, reviewOk: 0 };
     L.shell = new Shell(f.lesson.world(), HOME);
     L.term = new Term(L.shell, onCommand);
     renderStep();
   }
 
+  // Review questions go in as a warm-up at the start and then between topics (just before a
+  // "new idea" step), so they never split a lesson's explanation from its exercise.
+  function mixInReview(steps, fi) {
+    const pool = REVIEW.filter((r) => r.fi < fi);
+    const want = steps.length >= 9 ? 3 : steps.length >= 6 ? 2 : 1;
+    const picks = pickReview(pool, want, fi);
+    if (!picks.length) return steps;
+    const slots = [];
+    steps.forEach((s, i) => { if (i >= 2 && s.type === 'learn') slots.push(i); });
+    slots.push(steps.length);
+    const rest = picks.slice(1);
+    // spread the remaining reviews over the second half of the lesson
+    const late = slots.filter((i) => i >= steps.length / 2);
+    const chosen = rest.map((_, k) => (late.length ? late[Math.floor((k * late.length) / rest.length)] : steps.length));
+    for (let k = rest.length - 1; k >= 0; k--) steps.splice(chosen[k], 0, rest[k]);
+    steps.unshift(picks[0]);
+    return steps;
+  }
+
   function practicePool() {
-    return FLAT.filter((f) => S.done[f.lesson.id] && !f.lesson.challenge)
-      .flatMap((f) => f.lesson.steps.filter((s) => s.type === 'quiz' || s.type === 'fill'));
+    const done = new Set(FLAT.map((f, i) => (S.done[f.lesson.id] ? i : -1)));
+    return REVIEW.filter((r) => done.has(r.fi));
   }
 
   function startPractice() {
-    const pool = shuffle(practicePool()).slice(0, 5);
-    L = { unit: { color: 'u4' }, lesson: { id: 'practice', title: 'practice' }, num: '', queue: pool, pos: 0, answered: 0, mistakes: 0, startedAt: Date.now(), practice: true, rankBefore: rankOf(S.xp) };
+    const pool = pickReview(practicePool(), 6);
+    L = { unit: { color: 'u4' }, lesson: { id: 'practice', title: 'practice' }, num: '', queue: pool, pos: 0, answered: 0, mistakes: 0, startedAt: Date.now(), practice: true, rankBefore: rankOf(S.xp), reviewTotal: 0, reviewOk: 0 };
     renderStep();
+  }
+
+  function kindLabel(s, def) {
+    if (!s.review) return `<span class="kind">${def}</span>`;
+    const f = s.from;
+    return `<div class="kind-row"><span class="kind review">REVIEW</span><span class="dim">from ${f.num} ${esc(fileName(f.lesson))}${missed(s._id) ? ' · <span class="warnc">you missed this before</span>' : ''}</span></div>`;
+  }
+  // Track first attempts at review questions and remember misses for spaced repetition.
+  function recordAnswer(s, ok) {
+    if (s.review && !s._tried) { s._tried = true; L.reviewTotal++; if (ok) L.reviewOk++; }
+    bumpMissed(s._id, ok ? -1 : 1);
   }
 
   function renderStep() {
@@ -425,7 +494,7 @@
   /* quiz */
   function drawQuiz(st, s) {
     const order = s._order || (s._order = shuffle(s.choices.map((_, i) => i)));
-    st.innerHTML = `<span class="kind">QUIZ</span><h1>${s.q}</h1>
+    st.innerHTML = `${kindLabel(s, 'QUIZ')}<h1>${s.q}</h1>
       <div class="choices" role="radiogroup">${order.map((ci, k) => `<button class="choice" role="radio" aria-checked="false" data-i="${ci}"><span class="key">[${k + 1}]</span><span>${esc(s.choices[ci])}</span></button>`).join('')}</div>`;
     const btns = [...st.querySelectorAll('.choice')];
     const check = () => {
@@ -433,9 +502,10 @@
       L.answered++; L.state = 'checked';
       btns.forEach((b) => { b.disabled = true; });
       const ok = L.sel === s.answer;
+      recordAnswer(s, ok);
       btns.find((b) => +b.dataset.i === s.answer).classList.add('right');
       if (!ok) { btns.find((b) => +b.dataset.i === L.sel).classList.add('wrong'); wrong(s); }
-      setBar(ok ? praise() : 'not quite. -1 hp', ok ? 'ok' : 'bad',
+      setBar(ok ? (s.review ? 'still in memory.' : praise()) : (L.practice ? 'not quite.' : 'not quite. -1 hp'), ok ? 'ok' : 'bad',
         ok ? (s.explain || '') : `answer: <b>${esc(s.choices[s.answer])}</b>${s.explain ? '. ' + s.explain : ''}`,
         { label: 'continue', enabled: true, fn: ok ? next : afterWrongContinue });
       focusPrimary();
@@ -460,7 +530,7 @@
     return 'right command, but the rest is a little off. ';
   }
   function drawFill(st, s) {
-    st.innerHTML = `<span class="kind">TYPE THE COMMAND</span><h1>${s.q}</h1>
+    st.innerHTML = `${kindLabel(s, 'TYPE THE COMMAND')}<h1>${s.q}</h1>
       <label class="fill"><span class="ps1">${ps1()}</span><input id="fill-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Your command"></label>
       <p class="note"># not executed. type it and press enter.</p><div id="fill-hint"></div>`;
     const inp = document.getElementById('fill-input');
@@ -473,8 +543,9 @@
       if (!inp.value.trim() || L.state === 'checked') return;
       L.answered++; inp.disabled = true; L.state = 'checked';
       const ok = s.answers.some((a) => normCmd(a) === normCmd(inp.value));
+      recordAnswer(s, ok);
       if (!ok) wrong(s);
-      setBar(ok ? praise() : 'not quite. -1 hp', ok ? 'ok' : 'bad',
+      setBar(ok ? (s.review ? 'still in memory.' : praise()) : (L.practice ? 'not quite.' : 'not quite. -1 hp'), ok ? 'ok' : 'bad',
         ok ? '' : diagnose(inp.value, s) + `one correct answer: <code>${esc(s.answers[0])}</code>`,
         { label: 'continue', enabled: true, fn: ok ? next : afterWrongContinue });
       focusPrimary();
@@ -512,7 +583,7 @@
       try { ok = !!s.check(ctx); } catch (e) { ok = false; }
       if (ok) {
         L.state = 'checked'; L.answered++;
-        if (L.usedAnswer) L.mistakes++;
+        if (L.usedAnswer) { L.mistakes++; bumpMissed(s._id, 1); }
         setBar(praise(), 'ok', '', { label: 'continue', enabled: true, fn: next });
         focusPrimary();
       } else if (ctx.code !== 0 && !L.nudge) { L.nudge = true; drawHintArea(s); }
@@ -591,6 +662,7 @@
       ['streak', `${S.streak} day${S.streak === 1 ? '' : 's'}`],
       ['rank', newRank + (rankUp ? '  <<< RANK UP' : '')],
     ];
+    if (L.reviewTotal) rows.splice(2, 0, ['review', `${L.reviewOk}/${L.reviewTotal} recalled`]);
     if (L.practice) rows.push(['hp', `${S.hearts}/${MAX_HEARTS} (+1 restored)`]);
     const table = rows.map(([k, v]) => `${k.padEnd(10, '.')} ${esc(v)}`).join('\n').replace('&lt;&lt;&lt; RANK UP', '<span class="warnc">&lt;&lt;&lt; RANK UP</span>');
     app.innerHTML = `<div class="wrap center"><div class="result">

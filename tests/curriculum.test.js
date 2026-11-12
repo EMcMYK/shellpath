@@ -42,5 +42,16 @@ for (const u of UNITS) for (const l of u.lessons) {
     else { fails++; console.log(`FAIL ${l.id}: "${s.answer}" code=${ctx.code}\n  out: ${ctx.out}\n  err: ${ctx.err}`); }
   }
 }
+// Every recall / fill answer must start with a command the simulated shell knows.
+const { COMMANDS } = globalThis.ShellPathOS;
+for (const u of UNITS) for (const l of u.lessons) for (const s of (l.steps || [])) {
+  const answers = s.type === 'fill' ? s.answers : s.recall ? s.recall.answers : [];
+  for (const a of answers) {
+    const words = a.split(' ');
+    const first = words[0] === 'sudo' ? words[1] : words[0];
+    if (COMMANDS.includes(first) || first.startsWith('./')) passes++;
+    else { fails++; console.log(`FAIL ${l.id}: answer "${a}" starts with unknown command`); }
+  }
+}
 console.log(`${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

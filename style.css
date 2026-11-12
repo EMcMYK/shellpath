@@ -136,6 +136,8 @@ pre.out { white-space: pre-wrap; font: inherit; }
 .bar-ascii .fill-c { color: var(--u); }
 .stage { flex: 1; overflow-y: auto; }
 .stage-in { max-width: 800px; padding-block: 22px 40px; display: flex; flex-direction: column; gap: 18px; }
+.kind-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 0.85rem; }
+.kind.review { background: var(--amber); }
 .kind { color: var(--sel-fg); background: var(--u); align-self: flex-start; padding: 0 8px; font-weight: 600; font-size: 0.82rem; letter-spacing: 0.08em; }
 .stage h1 { font-family: var(--font-crt); font-weight: 400; font-size: clamp(1.7rem, 5vw, 2.3rem); line-height: 1.1; color: var(--bright); text-shadow: var(--glow); }
 .stage h1::before { content: "# "; color: var(--dim); text-shadow: none; }

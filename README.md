@@ -23,6 +23,11 @@ Progress (XP, streak, hearts, finished lessons) is saved in the browser's localS
 - **Exercises:** short explanations, multiple-choice questions, "type the command" questions,
   and hands-on tasks in a live terminal. The game checks each task against the state of the
   simulated file system.
+- **Review as you go:** every lesson mixes in `REVIEW` questions from earlier lessons: a warm-up
+  at the start, and longer lessons get one or two more between topics. The pool holds every quiz
+  and type-the-command question, plus a command-recall question for the key hands-on tasks.
+  Questions you got wrong (or needed "show me the answer" for) come back more often until you get
+  them right. Practice sessions draw from the same pool.
 - **XP, streaks and hearts:** 10 XP per lesson (+5 with no mistakes), 20 XP per challenge.
   The daily goal is 30 XP. Wrong answers cost a heart and come back at the end of the lesson.
   Hearts refill every 30 minutes, and each Practice session gives one back.
@@ -63,7 +68,12 @@ Add an entry to a unit's `lessons` array in `js/lessons.js`. A task step looks l
 { type: 'task', goal: 'List hidden files.', check: ran('ls', hasFlag('a')), hint: 'Use ls with -a.', answer: 'ls -a' }
 ```
 
-Then run the test, which checks that every `answer` passes its own `check`:
+Add `recall: { q, answers }` to a task to also turn it into a review question for later lessons.
+Phrase it with fresh names (for example, `mkdir music` when the lesson used `mkdir games`) so the
+player has to recall the command, not just the exact text.
+
+Then run the test. It checks that every `answer` passes its own `check`, and that every
+fill or recall answer starts with a command the shell knows:
 
 ```bash
 node tests/curriculum.test.js
