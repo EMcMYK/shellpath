@@ -23,6 +23,10 @@ Progress (XP, streak, hearts, finished lessons) is saved in the browser's localS
 - **Exercises:** short explanations, multiple-choice questions, "type the command" questions,
   and hands-on tasks in a live terminal. The game checks each task against the state of the
   simulated file system.
+- **New questions on replay:** every lesson comes in 3 versions, with different questions,
+  file names and commands to type. The first play uses the original. Replays go through the other
+  versions in random order before any repeats, so you never get the same version twice in a row.
+  Review questions also use a random version.
 - **Review as you go:** every lesson mixes in `REVIEW` questions from earlier lessons: a warm-up
   at the start, and longer lessons get one or two more between topics. The pool holds every quiz
   and type-the-command question, plus a command-recall question for the key hands-on tasks.
@@ -69,11 +73,15 @@ Add an entry to a unit's `lessons` array in `js/lessons.js`. Write all text in A
 { type: 'task', goal: 'List hidden files.', check: ran('ls', hasFlag('a')), hint: 'Use ls with -a.', answer: 'ls -a' }
 ```
 
+To add another version of a step, add an entry to `ALTS` near the end of `js/lessons.js`, keyed
+by `lessonId#stepIndex`. Each entry lists overrides for versions 1 and 2 (`null` keeps the
+original). Steps that depend on each other should change together in the same version.
+
 Add `recall: { q, answers }` to a task to also turn it into a review question for later lessons.
 Phrase it with fresh names (for example, `mkdir music` when the lesson used `mkdir games`) so the
 player has to recall the command, not just the exact text.
 
-Then run the test. It checks that every `answer` passes its own `check`, and that every
+Then run the test. It plays every version of every lesson, checks that every `answer` passes its own `check`, and that every
 fill or recall answer starts with a command the shell knows:
 
 ```bash

@@ -35,17 +35,26 @@ for (const u of UNITS) for (const l of u.lessons) {
     else { fails++; console.log(`FAIL ${l.id}: goals met ${[...done]} of ${l.goals.length}`); }
     continue;
   }
-  for (const s of l.steps) {
-    if (s.type !== 'task') continue;
-    const ctx = run(sh, s.answer);
-    if (s.check(ctx)) passes++;
-    else { fails++; console.log(`FAIL ${l.id}: "${s.answer}" code=${ctx.code}\n  out: ${ctx.out}\n  err: ${ctx.err}`); }
+  // Play every version of the lesson from a fresh machine.
+  for (let v = 0; v < ShellPathCourse.VERSIONS; v++) {
+    const shv = new Shell(l.world(), HOME);
+    for (const s of ShellPathCourse.lessonVersion(l, v)) {
+      if (s.type === 'quiz') {
+        const ok = Number.isInteger(s.answer) && s.answer >= 0 && s.answer < s.choices.length && new Set(s.choices).size === s.choices.length;
+        if (ok) passes++; else { fails++; console.log(`FAIL ${l.id} v${v}: bad quiz "${s.q}"`); }
+      }
+      if (s.type !== 'task') continue;
+      const ctx = run(shv, s.answer);
+      if (s.check(ctx)) passes++;
+      else { fails++; console.log(`FAIL ${l.id} v${v}: "${s.answer}" code=${ctx.code}\n  out: ${ctx.out}\n  err: ${ctx.err}`); }
+    }
   }
 }
 // Every recall / fill answer must start with a command the simulated shell knows.
 const { COMMANDS } = globalThis.ShellPathOS;
-for (const u of UNITS) for (const l of u.lessons) for (const s of (l.steps || [])) {
-  const answers = s.type === 'fill' ? s.answers : s.recall ? s.recall.answers : [];
+for (const u of UNITS) for (const l of u.lessons) for (const s0 of (l.steps || [])) for (let v = 0; v < ShellPathCourse.VERSIONS; v++) {
+  const s = ShellPathCourse.lessonVersion({ steps: [s0] }, v)[0];
+  const answers = s.type === 'fill' ? s.answers : s.recall && v === 0 ? s.recall.answers : [];
   for (const a of answers) {
     const words = a.split(' ');
     const first = words[0] === 'sudo' ? words[1] : words[0];

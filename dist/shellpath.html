@@ -333,7 +333,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
     let done = false;
     for (const a of args) {
       if (!done && a === '--') { done = true; continue; }
-      if (!done && /^-[a-zA-Z]+$/.test(a)) a.slice(1).split('').forEach((c) => f.add(c));
+      if (!done && /^-[a-zA-Z1]+$/.test(a)) a.slice(1).split('').forEach((c) => f.add(c));
       else rest.push(a);
     }
     return { f, rest };
@@ -1440,7 +1440,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
         },
         {
           id: 'u4l4', title: 'Deleting',
-          world: () => world({ 'junk.txt': 'nothing useful\n', 'old-stuff': { 'a.txt': 'old\n', 'b.txt': 'older\n' }, 'empty-box': {} }),
+          world: () => world({ 'junk.txt': 'nothing useful\n', 'temp.txt': 'scratch\n', 'trash.log': 'old log\n', 'old-stuff': { 'a.txt': 'old\n', 'b.txt': 'older\n' }, 'old-toys': { 'yo-yo.txt': 'up and down\n' }, 'old-bills': { 'march.txt': '$40\n', 'april.txt': '$42\n' }, 'empty-box': {}, 'empty-drawer': {}, 'empty-jar': {} }),
           steps: [
             { type: 'learn', title: 'rm: remove', body: '<p><code>rm</code> removes files.</p><p class="warn">There is no trash can to restore it from. Once a file is removed, it is gone. Read the command again before you press Enter.</p>' },
             { type: 'task', goal: 'Delete <code>junk.txt</code>.', check: gone(HOME + '/junk.txt'), hint: 'rm junk.txt', answer: 'rm junk.txt', recall: { q: "<code>temp.txt</code> is in your current directory. Delete it.", answers: ["rm temp.txt"] } },
@@ -1490,9 +1490,9 @@ pre.out { white-space: pre-wrap; font: inherit; }
         },
         {
           id: 'u5l2', title: 'Pipes',
-          world: () => world({ 'fruit.txt': 'apple\nbanana\napple\ncherry\nbanana\napple\n' }),
+          world: () => world({ 'fruit.txt': 'apple\nbanana\napple\ncherry\nbanana\napple\n', 'colors.txt': 'red\nblue\nred\ngreen\nblue\nred\nred\n', 'pets.txt': 'cat\ndog\ncat\nfish\ndog\ncat\n' }),
           steps: [
-            { type: 'learn', title: 'The pipe: |', body: '<p>The pipe symbol <code>|</code> takes the output of one command and feeds it into the next one. Small commands snap together like building blocks.</p>', example: 'ls | wc -l\n6', explainParts: [['ls', 'lists the names, one per line'], ['|', 'passes them along'], ['wc -l', 'counts the lines']] },
+            { type: 'learn', title: 'The pipe: |', body: '<p>The pipe symbol <code>|</code> takes the output of one command and feeds it into the next one. Small commands snap together like building blocks.</p>', example: 'ls | wc -l\n8', explainParts: [['ls', 'lists the names, one per line'], ['|', 'passes them along'], ['wc -l', 'counts the lines']] },
             { type: 'task', goal: 'Count how many things are in your home directory: <code>ls | wc -l</code>', check: piped('ls', 'wc'), hint: 'On most keyboards | is Shift + backslash.', answer: 'ls | wc -l', recall: { q: "Count how many entries are in the current directory, using a pipe.", answers: ["ls | wc -l", "ls -1 | wc -l"] } },
             { type: 'learn', title: 'sort', body: '<p><code>sort</code> puts lines in alphabetical order. <code>sort -r</code> reverses it, and <code>sort -n</code> sorts numbers properly.</p>' },
             { type: 'task', goal: 'Show <code>todo.txt</code> in alphabetical order.', check: ran('sort'), hint: 'sort todo.txt', answer: 'sort todo.txt' },
@@ -1591,7 +1591,348 @@ pre.out { white-space: pre-wrap; font: inherit; }
     },
   ];
 
-  global.ShellPathCourse = { UNITS, HOME };
+
+  /* ---------- Lesson versions ----------
+     Replaying a lesson picks a different version, so players can't just memorize answers.
+     ALTS['lessonId#stepIndex'] = [version 1, version 2]; each version overrides fields of the
+     original step (version 0). null means "same as the original" for that version. Steps that
+     build on each other (a file created in one step and used in the next) change together,
+     because the whole lesson uses one version number. */
+  const Q = (q, choices, answer, explain) => ({ q, choices, answer: answer || 0, explain });
+  const F = (q, answers, hint) => ({ q, answers, hint });
+  const T = (goal, check, answer, hint) => ({ goal, check, answer, hint });
+  const H = (p) => HOME + '/' + p;
+  const ALTS = {
+    // 1.1 Hello, terminal
+    'u1l1#2': [
+      Q('In the prompt <code>learner@shellpath:~$</code>, what is <code>shellpath</code>?', ['The computer\'s name', 'Your username', 'A command', 'A folder'], 0, 'The part after the @ is the name of the computer.'),
+      Q('In the prompt <code>learner@shellpath:~$</code>, what does <code>~</code> tell you?', ['You are in your home folder', 'The last command failed', 'The computer is busy', 'You are the root user'], 0),
+    ],
+    'u1l1#5': [
+      T('Make the computer say <b>hi there</b>.', ran('echo', (a) => a.join(' ').toLowerCase().includes('hi there')), 'echo hi there', 'echo, a space, then the words.'),
+      T('Make the computer say <b>good morning</b>.', ran('echo', (a) => a.join(' ').toLowerCase().includes('good morning')), 'echo good morning', 'echo, a space, then the words.'),
+    ],
+    'u1l1#6': [
+      F('Use <code>echo</code> to print the words <b>Linux is fun</b>. Type the whole command.', ['echo Linux is fun'], 'echo, a space, then the words you want printed.'),
+      F('Use <code>echo</code> to print the words <b>hello world</b>. Type the whole command.', ['echo hello world'], 'echo, a space, then the words you want printed.'),
+    ],
+    // 1.2 Where am I?
+    'u1l2#3': [
+      Q('Your home directory is <code>/home/learner</code>. Which directory is it inside?', ['/home', '/', '/learner', '/usr'], 0),
+      Q('What does <code>pwd</code> stand for?', ['print working directory', 'password', 'power down', 'print web document'], 0),
+    ],
+    'u1l2#6': [
+      Q('Which of these in your home directory is a <b>directory</b>?', ['todo.txt', 'Pictures', 'notes.txt', 'pwd'], 1, 'Pictures was shown in cyan, which marks a directory.'),
+      Q('Which of these in your home directory is a <b>directory</b>?', ['notes.txt', 'todo.txt', 'projects', 'ls'], 2, 'projects was shown in cyan, which marks a directory.'),
+    ],
+    'u1l2#7': [
+      T('Peek inside <code>Pictures</code> without going there.', ran('ls', argEnds('Pictures')), 'ls Pictures', 'ls, a space, then the directory name. Capital P matters.'),
+      T('Peek inside <code>projects</code> without going there.', ran('ls', argEnds('projects')), 'ls projects', 'ls, a space, then the directory name.'),
+    ],
+    // 2.1 Changing directories
+    'u2l1#1': [
+      T('Move into your Pictures directory.', cwdIs(H('Pictures')), 'cd Pictures', 'cd, a space, then Pictures.'),
+      T('Move into your projects directory.', cwdIs(H('projects')), 'cd projects', 'cd, a space, then projects.'),
+    ],
+    'u2l1#2': [
+      { check: and(ran('ls'), cwdIs(H('Pictures'))) },
+      { check: and(ran('ls'), cwdIs(H('projects'))) },
+    ],
+    'u2l1#5': [
+      Q('You are in <code>/home/learner/projects/website</code>. Where does <code>cd ..</code> take you?', ['/home/learner/projects', '/home/learner', '/', 'Nowhere, it is an error'], 0),
+      Q('You are in <code>/etc</code>. Where does <code>cd ..</code> take you?', ['/', '/home', '/home/learner', 'Nowhere, it is an error'], 0, '/etc sits right under the root, /.'),
+    ],
+    'u2l1#7': [
+      T('Go straight into <code>projects/website</code> with one command.', cwdIs(H('projects/website')), 'cd projects/website', 'Join the names with /.'),
+      null,
+    ],
+    // 2.2 Paths
+    'u2l2#1': [
+      Q('Which of these is an <b>absolute</b> path?', ['/var/log/syslog', 'Pictures/cat.jpg', '../Documents', 'website'], 0, 'Absolute paths begin with /, the root of the tree.'),
+      Q('Which of these is an <b>absolute</b> path?', ['/home/learner/notes.txt', 'notes.txt', './notes.txt', '../notes.txt'], 0, 'Absolute paths begin with /, the root of the tree.'),
+    ],
+    'u2l2#2': [
+      T('Jump to the log directory using its absolute path: <code>cd /var/log</code>', cwdIs('/var/log'), 'cd /var/log', 'cd /var/log'),
+      T('Jump to the programs directory using its absolute path: <code>cd /usr</code>', cwdIs('/usr'), 'cd /usr', 'cd /usr'),
+    ],
+    'u2l2#3': [
+      T('List what is in here.', and(ran('ls'), cwdIs('/var/log')), 'ls', 'ls'),
+      T('List what is in here.', and(ran('ls'), cwdIs('/usr')), 'ls', 'ls'),
+    ],
+    'u2l2#4': [
+      T('Without moving, list what is in <code>/etc</code>.', ran('ls', argEnds('/etc')), 'ls /etc', 'Give ls the absolute path.'),
+      null,
+    ],
+    'u2l2#5': [
+      T('Go to your Documents directory with one command, from right here.', cwdIs(H('Documents')), 'cd ~/Documents', 'Start the path with ~ or /home/learner.'),
+      T('Go to your projects directory with one command, from right here.', cwdIs(H('projects')), 'cd ~/projects', 'Start the path with ~ or /home/learner.'),
+    ],
+    'u2l2#6': [
+      Q('You are in <code>/home/learner/Documents</code>. Which command takes you to <code>/home/learner/projects</code>?', ['cd ../projects', 'cd projects', 'cd /projects', 'cd ..projects'], 0, '.. goes up to /home/learner, then /projects goes down into projects.'),
+      Q('You are in <code>/home/learner/Documents/recipes</code>. Which command takes you to <code>/home/learner</code>?', ['cd ../..', 'cd ..', 'cd /', 'cd ~/..'], 0, 'Each .. goes up one level, so ../.. goes up two.'),
+    ],
+    'u2l2#7': [
+      F('Type a command that takes you to your <b>home</b> directory, from anywhere.', ['cd', 'cd ~', 'cd ~/', 'cd /home/learner', 'cd $HOME'], 'There is a short way and a long way. Both use cd.'),
+      F('Type a command that takes you <b>up one level</b>, to the parent directory.', ['cd ..', 'cd ../'], 'Two dots mean the parent directory.'),
+    ],
+    // 2.3 Hidden files
+    'u2l3#3': [
+      Q('Which of these files would a plain <code>ls</code> hide?', ['.bashrc', 'bashrc.txt', 'notes.txt', 'Documents'], 0),
+      Q('What does <code>ls -a</code> add to the listing?', ['Hidden files, whose names start with a dot', 'File sizes', 'Only directories', 'The date each file changed'], 0),
+    ],
+    'u2l3#7': [
+      Q('In <code>ls -l</code> output, what does a line starting with <code>-</code> mean?', ['It is a regular file', 'It is a directory', 'It was deleted', 'It is hidden'], 0),
+      Q('What does <code>ls -la</code> show?', ['A long listing that includes hidden files', 'Only the hidden files', 'Files in reverse order', 'Nothing, it is an error'], 0),
+    ],
+    // 3.1 cat
+    'u3l1#1': [
+      T('Read your to-do list: <code>cat todo.txt</code>', ran('cat', argEnds('todo.txt')), 'cat todo.txt', 'cat, a space, then todo.txt'),
+      T('Read the hidden file <code>.secret</code>.', ran('cat', argEnds('.secret')), 'cat .secret', 'cat, a space, then the name, dot included.'),
+    ],
+    'u3l1#2': [
+      T('Read the README in <code>projects</code> without going there.', ran('cat', argEnds('README.md')), 'cat projects/README.md', 'Give cat the path: projects/README.md'),
+      T('Read the CSS file in <code>projects/website</code> without going there.', ran('cat', argEnds('style.css')), 'cat projects/website/style.css', 'Give cat the full path from here.'),
+    ],
+    'u3l1#3': [
+      Q('What does <code>cat notes.txt todo.txt</code> do?', ['Prints both files, one after the other', 'Prints only notes.txt', 'Copies notes.txt into todo.txt', 'Shows an error'], 0),
+      Q('Where does the name <code>cat</code> come from?', ['concatenate', 'category', 'catalog', 'It is named after a cat'], 0),
+    ],
+    'u3l1#5': [
+      T('Use <kbd>Tab</kbd> to help you read <code>Documents/recipes/soup.txt</code>.', ran('cat', argEnds('soup.txt')), 'cat Documents/recipes/soup.txt', 'Type cat Doc, press Tab, type re, press Tab, type s, press Tab.'),
+      T('Use <kbd>Tab</kbd> to help you read <code>projects/website/index.html</code>.', ran('cat', argEnds('index.html')), 'cat projects/website/index.html', 'Type cat pro, press Tab, type w, press Tab, type i, press Tab.'),
+    ],
+    'u3l1#6': [
+      T('Read <code>projects/README.md</code> and <code>notes.txt</code> with one <code>cat</code> command.', ran('cat', (a) => argEnds('README.md')(a) && argEnds('notes.txt')(a)), 'cat projects/README.md notes.txt', 'Put both paths after cat, separated by a space.'),
+      T('Read <code>todo.txt</code> and <code>notes.txt</code> with one <code>cat</code> command.', ran('cat', (a) => argEnds('todo.txt')(a) && argEnds('notes.txt')(a)), 'cat todo.txt notes.txt', 'Put both names after cat, separated by a space.'),
+    ],
+    // 3.2 head and tail
+    'u3l2#4': [
+      T('Show only the <b>last 4</b> lines of <code>/var/log/syslog</code>.', ran('tail', (a) => countIs(4)(a) && argEnds('syslog')(a)), 'tail -n 4 /var/log/syslog', 'tail -n 4 then the file.'),
+      T('Show only the <b>first 2</b> lines of <code>/var/log/syslog</code>.', ran('head', (a) => countIs(2)(a) && argEnds('syslog')(a)), 'head -n 2 /var/log/syslog', 'head -n 2 then the file.'),
+    ],
+    'u3l2#5': [
+      Q('Which command shows the <b>first</b> 10 lines of a file?', ['head', 'tail', 'wc', 'pwd'], 0),
+      Q('What does <code>tail -n 1 notes.txt</code> show?', ['The last line of notes.txt', 'The first line of notes.txt', 'How many lines notes.txt has', 'Nothing, it is an error'], 0),
+    ],
+    'u3l2#6': [
+      F('Type the command that shows the first 3 lines of <code>notes.txt</code>.', ['head -n 3 notes.txt', 'head -3 notes.txt', 'head -n3 notes.txt'], 'head -n NUMBER FILE'),
+      F('Type the command that shows the very last line of <code>/var/log/syslog</code>.', ['tail -n 1 /var/log/syslog', 'tail -1 /var/log/syslog', 'tail -n1 /var/log/syslog'], 'tail -n NUMBER FILE'),
+    ],
+    // 3.3 Counting with wc
+    'u3l3#1': [
+      T('Count everything in <code>notes.txt</code>.', ran('wc', argEnds('notes.txt')), 'wc notes.txt', 'wc notes.txt'),
+      T('Count everything in <code>Documents/letter.txt</code>.', ran('wc', argEnds('letter.txt')), 'wc Documents/letter.txt', 'Give wc the path.'),
+    ],
+    'u3l3#2': [
+      Q('<code>wc notes.txt</code> printed <code>4 28 146 notes.txt</code>. How many <b>words</b> does it have?', ['28', '4', '146', '1'], 0, 'Lines come first, then words, then characters.'),
+      Q('<code>wc letter.txt</code> printed <code>6 17 85 letter.txt</code>. How many <b>characters</b> does it have?', ['85', '6', '17', '108'], 0, 'Lines come first, then words, then characters.'),
+    ],
+    'u3l3#4': [
+      T('Count the lines in <code>/etc/passwd</code>, the list of users.', ran('wc', (a) => hasFlag('l')(a) && argEnds('passwd')(a)), 'wc -l /etc/passwd', 'wc -l /etc/passwd'),
+      T('Count the lines in <code>Documents/letter.txt</code>.', ran('wc', (a) => hasFlag('l')(a) && argEnds('letter.txt')(a)), 'wc -l Documents/letter.txt', 'wc -l then the path.'),
+    ],
+    'u3l3#5': [
+      Q('How many lines does <code>/etc/passwd</code> have?', ['2', '1', '24', '10'], 0, 'One line per user: root and learner.'),
+      Q('How many lines does <code>Documents/letter.txt</code> have?', ['6', '5', '17', '85'], 0, 'Blank lines count too.'),
+    ],
+    // 4.1 mkdir and touch
+    'u4l1#1': [
+      T('Make a directory called <code>music</code>.', isDir(H('music')), 'mkdir music', 'mkdir music'),
+      T('Make a directory called <code>art</code>.', isDir(H('art')), 'mkdir art', 'mkdir art'),
+    ],
+    'u4l1#3': [
+      T('Create an empty file called <code>song.txt</code> inside <code>music</code>.', exists(H('music/song.txt')), 'touch music/song.txt', 'touch music/song.txt'),
+      T('Create an empty file called <code>sketch.txt</code> inside <code>art</code>.', exists(H('art/sketch.txt')), 'touch art/sketch.txt', 'touch art/sketch.txt'),
+    ],
+    'u4l1#4': [
+      T('Check it worked: list the <code>music</code> directory.', ran('ls', argEnds('music')), 'ls music', 'ls music'),
+      T('Check it worked: list the <code>art</code> directory.', ran('ls', argEnds('art')), 'ls art', 'ls art'),
+    ],
+    'u4l1#6': [
+      T('Make <code>work/2026/reports</code> in one command.', isDir(H('work/2026/reports')), 'mkdir -p work/2026/reports', 'mkdir with the -p option.'),
+      T('Make <code>trips/europe/photos</code> in one command.', isDir(H('trips/europe/photos')), 'mkdir -p trips/europe/photos', 'mkdir with the -p option.'),
+    ],
+    'u4l1#7': [
+      Q('What does <code>touch ideas.txt</code> do when <code>ideas.txt</code> does not exist?', ['Creates an empty file called ideas.txt', 'Shows an error', 'Opens it in an editor', 'Creates a directory'], 0),
+      Q('Which command makes a new, empty <b>file</b>?', ['touch', 'mkdir', 'cat', 'pwd'], 0),
+    ],
+    'u4l1#9': [
+      Q('How many directories does <code>mkdir "summer photos"</code> create?', ['1', '2', '0, it is an error', '3'], 0, 'The quotes keep the two words together as one name.'),
+      Q('What does <code>mkdir -p a/b/c</code> do when none of them exist?', ['Creates a, then b inside it, then c inside that', 'Shows an error', 'Creates only c', 'Creates a, b and c side by side'], 0),
+    ],
+    // 4.2 Writing with echo
+    'u4l2#1': [
+      T('Start a packing list: put <code>socks</code> into <code>packing.txt</code>.', fileHas(H('packing.txt'), 'socks'), 'echo socks > packing.txt', 'echo the word, then > and the file name.'),
+      T('Start a guest list: put <code>alice</code> into <code>guests.txt</code>.', fileHas(H('guests.txt'), 'alice'), 'echo alice > guests.txt', 'echo the name, then > and the file name.'),
+    ],
+    'u4l2#3': [
+      T('Add <code>toothbrush</code> to the end of <code>packing.txt</code>.', fileHas(H('packing.txt'), 'socks', 'toothbrush'), 'echo toothbrush >> packing.txt', 'Two arrows (>>) add to the end.'),
+      T('Add <code>bob</code> to the end of <code>guests.txt</code>.', fileHas(H('guests.txt'), 'alice', 'bob'), 'echo bob >> guests.txt', 'Two arrows (>>) add to the end.'),
+    ],
+    'u4l2#4': [
+      T('Read your packing list.', ran('cat', argEnds('packing.txt')), 'cat packing.txt', 'cat packing.txt'),
+      T('Read your guest list.', ran('cat', argEnds('guests.txt')), 'cat guests.txt', 'cat guests.txt'),
+    ],
+    'u4l2#5': [
+      Q('<code>notes.txt</code> has 4 lines. You run <code>echo hi &gt;&gt; notes.txt</code>. How many lines does it have now?', ['5', '1', '4', '0'], 0, '>> adds one line to the end.'),
+      Q('Which one keeps what is already in the file and adds to the end?', ['>>', '>', '<', '|'], 0),
+    ],
+    'u4l2#6': [
+      T('Save the output of <code>pwd</code> into a file called <code>where.txt</code>.', fileHas(H('where.txt'), '/home/learner'), 'pwd > where.txt', 'Run pwd, and send its output into the file with >.'),
+      T('Save a list of what is in <code>/etc</code> into a file called <code>etc.txt</code>.', fileHas(H('etc.txt'), 'hostname'), 'ls /etc > etc.txt', 'Run ls /etc, and send its output into the file with >.'),
+    ],
+    'u4l2#7': [
+      F('Type the command that writes the line <b>done</b> into <code>status.txt</code>, replacing whatever is in it.', ['echo done > status.txt'], 'One arrow replaces.'),
+      F('Type the command that adds the line <b>buy milk</b> to the end of <code>todo.txt</code>.', ['echo buy milk >> todo.txt'], 'Two arrows add to the end.'),
+    ],
+    // 4.3 Copy, move, rename
+    'u4l3#1': [
+      T('Make a backup copy of <code>todo.txt</code> called <code>todo-backup.txt</code>.', and(exists(H('todo.txt')), exists(H('todo-backup.txt'))), 'cp todo.txt todo-backup.txt', 'cp, then the original, then the new name.'),
+      T('Copy <code>Documents/letter.txt</code> into your home directory as <code>letter-copy.txt</code>.', and(exists(H('Documents/letter.txt')), exists(H('letter-copy.txt'))), 'cp Documents/letter.txt letter-copy.txt', 'cp, then the original path, then the new name.'),
+    ],
+    'u4l3#3': [
+      T('Rename <code>todo-backup.txt</code> to <code>old-todo.txt</code>.', and(exists(H('old-todo.txt')), gone(H('todo-backup.txt'))), 'mv todo-backup.txt old-todo.txt', 'mv, then the old name, then the new name.'),
+      T('Rename <code>letter-copy.txt</code> to <code>draft.txt</code>.', and(exists(H('draft.txt')), gone(H('letter-copy.txt'))), 'mv letter-copy.txt draft.txt', 'mv, then the old name, then the new name.'),
+    ],
+    'u4l3#4': [
+      T('Move <code>old-todo.txt</code> into the <code>projects</code> directory.', and(exists(H('projects/old-todo.txt')), gone(H('old-todo.txt'))), 'mv old-todo.txt projects', 'When the destination is a directory, the file goes inside it.'),
+      T('Move <code>draft.txt</code> into the <code>Documents</code> directory.', and(exists(H('Documents/draft.txt')), gone(H('draft.txt'))), 'mv draft.txt Documents', 'When the destination is a directory, the file goes inside it.'),
+    ],
+    'u4l3#6': [
+      Q('In <code>Pictures</code>, which names does <code>*.jpg</code> match?', ['cat.jpg and mountain.jpg', 'beach.png', 'Every file', 'Only a file literally called *.jpg'], 0),
+      Q('In a wildcard, what does <code>?</code> match?', ['Exactly one character', 'Any number of characters', 'Only a question mark', 'Nothing'], 0, 'So file?.txt matches file1.txt but not file10.txt.'),
+    ],
+    'u4l3#7': [
+      T('Copy every <code>.jpg</code> file in <code>Pictures</code> into <code>projects</code> with one command.', and(exists(H('projects/cat.jpg')), exists(H('projects/mountain.jpg'))), 'cp Pictures/*.jpg projects', 'cp Pictures/*.jpg then the destination.'),
+      T('Copy every <code>.txt</code> file in <code>Documents/recipes</code> into your home directory with one command.', and(exists(H('pancakes.txt')), exists(H('soup.txt'))), 'cp Documents/recipes/*.txt ~', 'Use *.txt in the path, and ~ (or .) as the destination.'),
+    ],
+    'u4l3#9': [
+      T('Copy the <code>Documents</code> directory to <code>Documents-backup</code>.', isDir(H('Documents-backup/recipes')), 'cp -r Documents Documents-backup', 'Directories need cp -r.'),
+      T('Copy the <code>Pictures</code> directory to <code>Pictures-old</code>.', exists(H('Pictures-old/cat.jpg')), 'cp -r Pictures Pictures-old', 'Directories need cp -r.'),
+    ],
+    // 4.4 Deleting
+    'u4l4#1': [
+      T('Delete <code>temp.txt</code>.', gone(H('temp.txt')), 'rm temp.txt', 'rm temp.txt'),
+      T('Delete <code>trash.log</code>.', gone(H('trash.log')), 'rm trash.log', 'rm trash.log'),
+    ],
+    'u4l4#3': [
+      T('Remove the empty directory <code>empty-drawer</code>.', gone(H('empty-drawer')), 'rmdir empty-drawer', 'rmdir empty-drawer'),
+      T('Remove the empty directory <code>empty-jar</code>.', gone(H('empty-jar')), 'rmdir empty-jar', 'rmdir empty-jar'),
+    ],
+    'u4l4#4': [
+      T('Now try <code>rmdir old-toys</code>. It has files in it, so expect an error. That is fine!', ranAny('rmdir', argEnds('old-toys')), 'rmdir old-toys', 'rmdir old-toys'),
+      T('Now try <code>rmdir old-bills</code>. It has files in it, so expect an error. That is fine!', ranAny('rmdir', argEnds('old-bills')), 'rmdir old-bills', 'rmdir old-bills'),
+    ],
+    'u4l4#6': [
+      T('Remove <code>old-toys</code> and its contents.', gone(H('old-toys')), 'rm -r old-toys', 'rm with the -r option.'),
+      T('Remove <code>old-bills</code> and its contents.', gone(H('old-bills')), 'rm -r old-bills', 'rm with the -r option.'),
+    ],
+    'u4l4#7': [
+      Q('Which command safely removes an <b>empty</b> directory called <code>drafts</code>?', ['rmdir drafts', 'rm drafts', 'delete drafts', 'mv drafts'], 0, 'rmdir refuses to remove a directory that still has files in it.'),
+      Q('You deleted a file with <code>rm</code>. How do you get it back?', ['You can\'t. rm does not use a trash can', 'Run undo', 'Look in the trash can', 'Run rm -r'], 0),
+    ],
+    // 5.1 grep
+    'u5l1#1': [
+      T('Find the lines in <code>/var/log/syslog</code> that contain <code>cron</code>.', ran('grep', (a) => a.includes('cron') && argEnds('syslog')(a)), 'grep cron /var/log/syslog', 'grep, the word, then the file.'),
+      T('Find the lines in <code>/var/log/syslog</code> that contain <code>nginx</code>.', ran('grep', (a) => a.includes('nginx') && argEnds('syslog')(a)), 'grep nginx /var/log/syslog', 'grep, the word, then the file.'),
+    ],
+    'u5l1#4': [
+      Q('Which grep option puts <b>line numbers</b> in front of each match?', ['-n', '-i', '-c', '-v'], 0),
+      Q('Which grep option <b>counts</b> the matching lines?', ['-c', '-n', '-i', '-r'], 0),
+    ],
+    'u5l1#6': [
+      T('Count how many lines in the syslog contain <code>cron</code>.', ran('grep', (a) => hasFlag('c')(a) && a.includes('cron')), 'grep -c cron /var/log/syslog', 'grep with the -c option.'),
+      T('Count how many lines in the syslog contain <code>nginx</code>.', ran('grep', (a) => hasFlag('c')(a) && a.includes('nginx')), 'grep -c nginx /var/log/syslog', 'grep with the -c option.'),
+    ],
+    'u5l1#7': [
+      T('Find which line of <code>todo.txt</code> mentions <code>grandma</code>, with its line number.', ran('grep', (a) => hasFlag('n')(a) && a.includes('grandma')), 'grep -n grandma todo.txt', 'grep with the -n option.'),
+      T('Find which line of <code>todo.txt</code> mentions <code>plants</code>, with its line number.', ran('grep', (a) => hasFlag('n')(a) && a.includes('plants')), 'grep -n plants todo.txt', 'grep with the -n option.'),
+    ],
+    // 5.2 Pipes
+    'u5l2#1': [
+      T('Count how many things are in <code>/etc</code>, using a pipe.', and(piped('ls', 'wc'), (c) => c.cmds.some((x) => x.name === 'ls' && argEnds('/etc')(x.args))), 'ls /etc | wc -l', 'ls /etc, a pipe, then wc -l'),
+      T('Count the lines of <code>todo.txt</code> using <code>cat</code> and a pipe.', and(piped('cat', 'wc'), (c) => c.cmds.some((x) => x.name === 'cat' && argEnds('todo.txt')(x.args))), 'cat todo.txt | wc -l', 'cat todo.txt, a pipe, then wc -l'),
+    ],
+    'u5l2#3': [
+      T('Show <code>fruit.txt</code> in alphabetical order.', ran('sort', argEnds('fruit.txt')), 'sort fruit.txt', 'sort fruit.txt'),
+      T('Show <code>notes.txt</code> in alphabetical order.', ran('sort', argEnds('notes.txt')), 'sort notes.txt', 'sort notes.txt'),
+    ],
+    'u5l2#5': [
+      T('Count each color in <code>colors.txt</code>: sort it, then pipe it into <code>uniq -c</code>.', and(piped('sort', 'uniq'), (c) => c.line.includes('colors.txt') && c.cmds.some((x) => x.name === 'uniq' && hasFlag('c')(x.args))), 'sort colors.txt | uniq -c', 'sort colors.txt | uniq -c'),
+      T('Count each pet in <code>pets.txt</code>: sort it, then pipe it into <code>uniq -c</code>.', and(piped('sort', 'uniq'), (c) => c.line.includes('pets.txt') && c.cmds.some((x) => x.name === 'uniq' && hasFlag('c')(x.args))), 'sort pets.txt | uniq -c', 'sort pets.txt | uniq -c'),
+    ],
+    'u5l2#6': [
+      Q('What does the pipe <code>|</code> do?', ['Sends one command\'s output into the next command', 'Saves output to a file', 'Runs two unrelated commands at once', 'Deletes the output'], 0),
+      Q('Why do you usually <code>sort</code> before <code>uniq</code>?', ['uniq only removes repeats that are next to each other', 'uniq only works on numbers', 'sort makes the text uppercase', 'You don\'t, it makes no difference'], 0),
+    ],
+    'u5l2#7': [
+      T('Use a pipe to count how many syslog lines contain <code>cron</code>.', and(piped('grep', 'wc'), (c) => c.cmds.some((x) => x.name === 'grep' && x.args.includes('cron'))), 'grep cron /var/log/syslog | wc -l', 'grep cron /var/log/syslog | wc -l'),
+      T('Use a pipe to count how many syslog lines contain <code>nginx</code>.', and(piped('grep', 'wc'), (c) => c.cmds.some((x) => x.name === 'grep' && x.args.includes('nginx'))), 'grep nginx /var/log/syslog | wc -l', 'grep nginx /var/log/syslog | wc -l'),
+    ],
+    // 5.3 find
+    'u5l3#1': [
+      T('Find where <code>style.css</code> is hiding, starting from your home directory.', ran('find', (a) => a.includes('-name') && a.includes('style.css')), 'find . -name style.css', 'find . -name style.css'),
+      T('Find where <code>pancakes.txt</code> is hiding, starting from your home directory.', ran('find', (a) => a.includes('-name') && a.includes('pancakes.txt')), 'find . -name pancakes.txt', 'find . -name pancakes.txt'),
+    ],
+    'u5l3#3': [
+      T('Find every <code>.jpg</code> file under your home directory.', ran('find', (a) => a.includes('-name') && a.some((x) => x.includes('*') && x.includes('jpg'))), 'find . -name "*.jpg"', 'find . -name "*.jpg" (keep the quotes)'),
+      T('Find every <code>.md</code> file under your home directory.', ran('find', (a) => a.includes('-name') && a.some((x) => x.includes('*') && x.includes('md'))), 'find . -name "*.md"', 'find . -name "*.md" (keep the quotes)'),
+    ],
+    'u5l3#5': [
+      T('List every <b>file</b> (not directory) under your home directory.', ran('find', (a) => a.includes('-type') && a.includes('f')), 'find ~ -type f', 'find ~ -type f'),
+      T('List every directory under <code>/var</code>.', ran('find', (a) => a.includes('-type') && a.includes('d') && a.includes('/var')), 'find /var -type d', 'find /var -type d'),
+    ],
+    'u5l3#6': [
+      Q('Which command finds all <b>directories</b> under <code>/etc</code>?', ['find /etc -type d', 'find /etc -name d', 'ls -d /etc', 'grep -d /etc'], 0),
+      Q('What is the difference between <code>grep</code> and <code>find</code>?', ['grep searches inside files, find searches for files by name', 'They do the same thing', 'find searches inside files, grep searches by name', 'grep only works on directories'], 0),
+    ],
+    // 6.1 Who can do what
+    'u6l1#3': [
+      Q('A file shows <code>-rw-r--r--</code>. Can the <b>owner</b> run it as a program?', ['No', 'Yes', 'Only on weekends', 'Only if it is a directory'], 0, 'There is no x anywhere, so nobody can run it.'),
+      Q('A file shows <code>-rwxrwxrwx</code>. Who can change it?', ['Everyone', 'Only the owner', 'Nobody', 'Only the group'], 0, 'Every group has w.'),
+    ],
+    'u6l1#4': [
+      Q('What does the <code>w</code> permission allow?', ['Changing the file', 'Running it', 'Reading it', 'Hiding it'], 0),
+      Q('In <code>rw-r--r--</code>, who can <b>write</b> to the file?', ['Only the owner', 'Everyone', 'Only the group', 'Nobody'], 0),
+    ],
+    // 6.2 Running scripts
+    'u6l2#7': [
+      Q('What permissions does <code>chmod 755 script.sh</code> give?', ['rwxr-xr-x', 'rw-r--r--', 'rwxrwxrwx', 'r-xr-xr-x'], 0, '7 = rwx for the owner, 5 = r-x for everyone else.'),
+      Q('Which digit means <code>rw-</code>?', ['6', '7', '4', '5'], 0, 'r = 4 plus w = 2 makes 6.'),
+    ],
+    'u6l2#8': [
+      T('Make <code>diary.txt</code> read-only for you, and off-limits to everyone else.', (c) => { const n = node(c, H('diary.txt')); return !!n && n.mode === 'r--------'; }, 'chmod 400 diary.txt', 'Read only = 4. Nothing = 0.'),
+      T('Let yourself read and write <code>diary.txt</code>, let your group read it, and give everyone else nothing.', (c) => { const n = node(c, H('diary.txt')); return !!n && n.mode === 'rw-r-----'; }, 'chmod 640 diary.txt', 'rw- = 6, r-- = 4, --- = 0.'),
+    ],
+    // 6.3 sudo
+    'u6l3#1': [
+      T('Try to create a file in <code>/etc</code>: <code>touch /etc/banner</code>. It will be refused.', ranAny('touch', (a) => a.some((x) => x.startsWith('/etc'))), 'touch /etc/banner', 'touch /etc/banner'),
+      T('Try to create a file in <code>/etc</code>: <code>touch /etc/welcome</code>. It will be refused.', ranAny('touch', (a) => a.some((x) => x.startsWith('/etc'))), 'touch /etc/welcome', 'touch /etc/welcome'),
+    ],
+    'u6l3#4': [
+      T('Now create <code>/etc/banner</code> as root.', exists('/etc/banner'), 'sudo touch /etc/banner', 'Put sudo in front of the touch command.'),
+      T('Now create <code>/etc/welcome</code> as root.', exists('/etc/welcome'), 'sudo touch /etc/welcome', 'Put sudo in front of the touch command.'),
+    ],
+    'u6l3#5': [
+      Q('What is <b>root</b>?', ['The all-powerful admin user', 'Your home folder', 'A command that lists files', 'A kind of file'], 0),
+      Q('What does <code>sudo whoami</code> print?', ['root', 'learner', 'sudo', 'Nothing'], 0, 'sudo runs the command as root, so whoami says root.'),
+    ],
+  };
+
+  // Attach versions to their steps, and give every lesson a function that builds one version.
+  const VERSIONS = 3;
+  for (const u of UNITS) for (const l of u.lessons) {
+    (l.steps || []).forEach((s, i) => { const a = ALTS[l.id + '#' + i]; if (a) { s.alt = a; delete ALTS[l.id + '#' + i]; } });
+  }
+  const unusedAlts = Object.keys(ALTS);
+  // Version v of a step: v = 0 is the original. Always returns a fresh copy.
+  function stepVersion(s, v) {
+    const alt = v > 0 && s.alt ? s.alt[v - 1] : null;
+    return Object.assign({}, s, alt || {}, { _order: null, version: alt ? v : 0 });
+  }
+  function lessonVersion(l, v) { return (l.steps || []).map((s) => stepVersion(s, v)); }
+
+  global.ShellPathCourse = { UNITS, HOME, VERSIONS, stepVersion, lessonVersion, unusedAlts };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 </script>
@@ -1600,7 +1941,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
 (function () {
   'use strict';
   const { Shell, stripMarks, COMMANDS } = window.ShellPathOS;
-  const { UNITS, HOME } = window.ShellPathCourse;
+  const { UNITS, HOME, VERSIONS, stepVersion, lessonVersion } = window.ShellPathCourse;
 
   const STORE = 'shellpath-progress-v1';
   const MAX_HEARTS = 5;
@@ -1710,7 +2051,8 @@ pre.out { white-space: pre-wrap; font: inherit; }
       let x = Math.random() * total; let k = 0;
       while (k < items.length - 1 && (x -= items[k].w) > 0) k++;
       const { r } = items.splice(k, 1)[0];
-      out.push(Object.assign({}, r.step, { review: true, _id: r.id, from: FLAT[r.fi], _order: null }));
+      // reviews also use a random version of the question
+      out.push(Object.assign(stepVersion(r.step, Math.floor(Math.random() * VERSIONS)), { review: true, _id: r.id, from: FLAT[r.fi] }));
     }
     return out;
   }
@@ -2007,7 +2349,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
     const f = FLAT.find((x) => x.lesson.id === id);
     tick();
     if (S.hearts <= 0 && !f.lesson.challenge) return renderNoHearts();
-    const steps = f.lesson.challenge ? [{ type: 'challenge' }] : mixInReview(f.lesson.steps.slice(), FLAT.indexOf(f));
+    const steps = f.lesson.challenge ? [{ type: 'challenge' }] : mixInReview(lessonVersion(f.lesson, chooseVersion(f.lesson.id)), FLAT.indexOf(f));
     L = { unit: f.unit, lesson: f.lesson, num: f.num, queue: steps, pos: 0, answered: 0, mistakes: 0, startedAt: Date.now(), practice: false, rankBefore: rankOf(S.xp), reviewTotal: 0, reviewOk: 0 };
     L.shell = new Shell(f.lesson.world(), HOME);
     L.term = new Term(L.shell, onCommand);
@@ -2031,6 +2373,25 @@ pre.out { white-space: pre-wrap; font: inherit; }
     for (let k = rest.length - 1; k >= 0; k--) steps.splice(chosen[k], 0, rest[k]);
     steps.unshift(picks[0]);
     return steps;
+  }
+
+  // First play uses the original version (it matches the lesson's examples). Replays go through
+  // every other version, in random order, before any repeats; a new round never starts with the
+  // version just played.
+  function chooseVersion(id) {
+    S.versionHist = S.versionHist || {};
+    let round = S.versionHist[id] || (S.done[id] ? [0] : []);
+    let v = 0;
+    if (round.length) {
+      const last = round[round.length - 1];
+      if (round.length >= VERSIONS) round = [];
+      const options = [];
+      for (let i = 0; i < VERSIONS; i++) if (!round.includes(i) && i !== last) options.push(i);
+      v = options[Math.floor(Math.random() * options.length)];
+    }
+    S.versionHist[id] = round.concat(v);
+    save();
+    return v;
   }
 
   function practicePool() {

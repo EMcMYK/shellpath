@@ -73,7 +73,7 @@
     let done = false;
     for (const a of args) {
       if (!done && a === '--') { done = true; continue; }
-      if (!done && /^-[a-zA-Z]+$/.test(a)) a.slice(1).split('').forEach((c) => f.add(c));
+      if (!done && /^-[a-zA-Z1]+$/.test(a)) a.slice(1).split('').forEach((c) => f.add(c));
       else rest.push(a);
     }
     return { f, rest };

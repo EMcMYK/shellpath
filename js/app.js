@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const { Shell, stripMarks, COMMANDS } = window.ShellPathOS;
-  const { UNITS, HOME } = window.ShellPathCourse;
+  const { UNITS, HOME, VERSIONS, stepVersion, lessonVersion } = window.ShellPathCourse;
 
   const STORE = 'shellpath-progress-v1';
   const MAX_HEARTS = 5;
@@ -112,7 +112,8 @@
       let x = Math.random() * total; let k = 0;
       while (k < items.length - 1 && (x -= items[k].w) > 0) k++;
       const { r } = items.splice(k, 1)[0];
-      out.push(Object.assign({}, r.step, { review: true, _id: r.id, from: FLAT[r.fi], _order: null }));
+      // reviews also use a random version of the question
+      out.push(Object.assign(stepVersion(r.step, Math.floor(Math.random() * VERSIONS)), { review: true, _id: r.id, from: FLAT[r.fi] }));
     }
     return out;
   }
@@ -409,7 +410,7 @@
     const f = FLAT.find((x) => x.lesson.id === id);
     tick();
     if (S.hearts <= 0 && !f.lesson.challenge) return renderNoHearts();
-    const steps = f.lesson.challenge ? [{ type: 'challenge' }] : mixInReview(f.lesson.steps.slice(), FLAT.indexOf(f));
+    const steps = f.lesson.challenge ? [{ type: 'challenge' }] : mixInReview(lessonVersion(f.lesson, chooseVersion(f.lesson.id)), FLAT.indexOf(f));
     L = { unit: f.unit, lesson: f.lesson, num: f.num, queue: steps, pos: 0, answered: 0, mistakes: 0, startedAt: Date.now(), practice: false, rankBefore: rankOf(S.xp), reviewTotal: 0, reviewOk: 0 };
     L.shell = new Shell(f.lesson.world(), HOME);
     L.term = new Term(L.shell, onCommand);
@@ -433,6 +434,25 @@
     for (let k = rest.length - 1; k >= 0; k--) steps.splice(chosen[k], 0, rest[k]);
     steps.unshift(picks[0]);
     return steps;
+  }
+
+  // First play uses the original version (it matches the lesson's examples). Replays go through
+  // every other version, in random order, before any repeats; a new round never starts with the
+  // version just played.
+  function chooseVersion(id) {
+    S.versionHist = S.versionHist || {};
+    let round = S.versionHist[id] || (S.done[id] ? [0] : []);
+    let v = 0;
+    if (round.length) {
+      const last = round[round.length - 1];
+      if (round.length >= VERSIONS) round = [];
+      const options = [];
+      for (let i = 0; i < VERSIONS; i++) if (!round.includes(i) && i !== last) options.push(i);
+      v = options[Math.floor(Math.random() * options.length)];
+    }
+    S.versionHist[id] = round.concat(v);
+    save();
+    return v;
   }
 
   function practicePool() {
