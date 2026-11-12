@@ -1,62 +1,32 @@
 <title>ShellPath</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="description" content="Learn Linux and the terminal in small daily lessons.">
+<meta name="color-scheme" content="dark">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=VT323&display=swap">
 <style>
-/* Layout concept: a winding trail of lesson stops down a centre column; inside a lesson,
-   a real-looking terminal window is the hero and a bottom check bar gives the verdict. */
+/* Layout concept: the whole app is one long terminal session. A tmux-style status bar on top,
+   the course drawn as `tree` output, lessons as man-page text, verdicts in systemd style.
+   Deliberately single-theme: a phosphor CRT, dark in every viewer theme. */
 :root {
-  --bg: #eef1f6;
-  --surface: #ffffff;
-  --surface-2: #f6f8fb;
-  --ink: #1b2333;
-  --muted: #5b667c;
-  --line: #d6dce7;
-  --accent: #f5b700;          /* Tux-beak yellow */
-  --accent-deep: #c48f00;
-  --accent-ink: #2e2200;
-  --go: #2b9a57;
-  --go-deep: #1f7442;
-  --go-soft: #dff3e6;
-  --bad: #d4434a;
-  --bad-deep: #a8323a;
-  --bad-soft: #fbe3e4;
-  --locked: #c9d0dc;
-  --locked-deep: #aab3c3;
-  --term-bg: #151b27;
-  --term-bar: #222a3a;
-  --term-fg: #d8e1f0;
-  --term-dim: #8592aa;
-  --term-dir: #6cb4ff;
-  --term-exe: #7bd88f;
-  --term-err: #ff8a8a;
-  --term-match: #ffd24d;
-  --u1: #1e9e8f; --u1-deep: #157468;
-  --u2: #3b6fd8; --u2-deep: #2a52a6;
-  --u3: #7b5cd6; --u3-deep: #5b41a8;
-  --u4: #e0613e; --u4-deep: #b1472b;
-  --u5: #3f9b3a; --u5-deep: #2d7429;
-  --u6: #c2468e; --u6-deep: #93326a;
+  --bg: #040805;
+  --panel: #08110b;
+  --line: #1b3a25;
+  --fg: #b6f2c4;          /* phosphor body text */
+  --dim: #5e8c6b;
+  --bright: #3dff7f;      /* hot phosphor */
+  --amber: #ffb000;
+  --cyan: #5cd8ff;
+  --red: #ff5465;
+  --magenta: #ff74d8;
+  --blue: #7aa2ff;
+  --sel-fg: #031006;
+  --glow: 0 0 6px rgba(61, 255, 127, 0.45);
+  --u1: var(--bright); --u2: var(--cyan); --u3: var(--magenta); --u4: var(--amber); --u5: var(--blue); --u6: var(--red);
 
-  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
-  --font-body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --radius: 14px;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0f131b; --surface: #181e2a; --surface-2: #1d2432; --ink: #e7ebf3; --muted: #9aa5ba; --line: #2a3344;
-    --accent-ink: #2e2200; --go-soft: #173525; --bad-soft: #3a1c20; --locked: #39424f; --locked-deep: #2a313c;
-    --term-bg: #0a0e15; --term-bar: #161c28;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #0f131b; --surface: #181e2a; --surface-2: #1d2432; --ink: #e7ebf3; --muted: #9aa5ba; --line: #2a3344;
-  --accent-ink: #2e2200; --go-soft: #173525; --bad-soft: #3a1c20; --locked: #39424f; --locked-deep: #2a313c;
-  --term-bg: #0a0e15; --term-bar: #161c28;
+  --font-crt: "VT323", "JetBrains Mono", ui-monospace, monospace;
   color-scheme: dark;
 }
 
@@ -65,234 +35,224 @@ html, body { height: 100%; }
 body {
   margin: 0;
   background: var(--bg);
-  color: var(--ink);
-  font-family: var(--font-body);
-  font-size: 17px;
-  line-height: 1.55;
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
 }
+/* CRT scanlines + vignette */
+body::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50;
+  background:
+    repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 2px, rgba(0, 0, 0, 0.22) 3px),
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.55) 100%);
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--panel); }
+::selection { background: var(--bright); color: var(--sel-fg); }
 #app { height: 100%; }
-h1, h2, h3 { font-family: var(--font-display); line-height: 1.15; text-wrap: balance; margin: 0; }
-p { margin: 0; }
-code, kbd, pre { font-family: var(--font-mono); font-size: 0.9em; }
-code { background: var(--surface-2); border: 1px solid var(--line); padding: 0.05em 0.35em; border-radius: 6px; white-space: nowrap; }
-kbd { border: 1px solid var(--line); border-bottom-width: 3px; padding: 0 0.4em; border-radius: 6px; background: var(--surface); font-size: 0.8em; }
-button { font: inherit; color: inherit; cursor: pointer; }
-button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--term-dir); outline-offset: 2px; }
+h1, h2, h3, p, pre, ul, ol, dl, dd { margin: 0; }
+h1, h2, h3 { font-weight: 600; text-wrap: balance; }
+b, strong { color: var(--bright); font-weight: 600; }
+i, em { color: var(--amber); font-style: normal; }
+code { color: var(--amber); }
+code::before, code::after { content: "`"; color: var(--dim); }
+kbd { font: inherit; color: var(--cyan); }
+kbd::before { content: "<"; color: var(--dim); }
+kbd::after { content: ">"; color: var(--dim); }
+button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 1px dashed var(--amber); outline-offset: 3px; }
 .wrap {
-  max-width: 1040px;
-  margin: 0 auto;
+  max-width: 920px; margin: 0 auto; width: 100%;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
-.icon { width: 1.15em; height: 1.15em; flex: none; }
+.dim { color: var(--dim); }
+.ok { color: var(--bright); text-shadow: var(--glow); }
+.err { color: var(--red); }
+.warnc { color: var(--amber); }
+.glow { color: var(--bright); text-shadow: var(--glow); }
+.cursor { display: inline-block; width: 0.6em; height: 1.1em; background: var(--bright); vertical-align: text-bottom; animation: blink 1.05s steps(1) infinite; box-shadow: var(--glow); }
+@keyframes blink { 50% { opacity: 0; } }
 
-/* ---------- Buttons ---------- */
-.btn {
-  --b: var(--go); --bd: var(--go-deep); --bt: #fff;
-  border: 0; border-radius: 12px;
-  background: var(--b); color: var(--bt);
-  box-shadow: 0 4px 0 var(--bd);
-  padding: 0.75em 1.6em;
-  font-family: var(--font-display); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; font-size: 0.95rem;
-  transition: transform 0.06s, box-shadow 0.06s, filter 0.1s;
+/* ---------- Status bar (tmux style) ---------- */
+.status { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 0.86rem; }
+.status-in { display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; padding-block: 6px; flex-wrap: wrap; }
+.status .tab { background: var(--bright); color: var(--sel-fg); padding: 0 8px; font-weight: 600; }
+.status .stats { display: flex; gap: 4px 14px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.status .k { color: var(--dim); }
+.hp { color: var(--red); letter-spacing: 0.05em; }
+.hp .off { color: var(--line); }
+
+/* ---------- Session / prompt lines ---------- */
+.session { display: flex; flex-direction: column; gap: 22px; padding-block: 22px 80px; }
+.block { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ps1 { white-space: pre-wrap; word-break: break-all; }
+.ps1 .u { color: var(--bright); font-weight: 600; }
+.ps1 .h { color: var(--cyan); font-weight: 600; }
+.banner { font-family: var(--font-mono); color: var(--bright); text-shadow: var(--glow); font-size: clamp(0.5rem, 2.05vw, 0.95rem); line-height: 1.3; white-space: pre; overflow-x: auto; }
+.tagline { color: var(--dim); }
+.tagline b { color: var(--amber); }
+pre.out { white-space: pre-wrap; font: inherit; }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 18px; font-variant-numeric: tabular-nums; }
+.kv dt { color: var(--dim); }
+.kv dd { min-width: 0; word-break: break-word; }
+
+/* ---------- Course tree ---------- */
+.tree { display: flex; flex-direction: column; overflow-x: auto; }
+.tree .line { display: block; white-space: pre; min-height: 1.6em; }
+.tree .pre { color: var(--dim); }
+.unit-line { color: var(--u); font-weight: 600; }
+.unit-line .count { color: var(--dim); font-weight: 400; }
+.unit-cmds { color: var(--dim); }
+.row { display: inline-block; white-space: pre; padding-right: 8px; }
+.row:hover:not([aria-disabled="true"]), .row:focus-visible { background: var(--u); color: var(--sel-fg); outline: none; }
+.row:hover:not([aria-disabled="true"]) *, .row:focus-visible * { color: var(--sel-fg) !important; text-shadow: none !important; }
+.row .st { color: var(--fg); }
+.row.done .st { color: var(--bright); }
+.row.done .name { color: var(--fg); }
+.row.current .st, .row.current .name { color: var(--amber); font-weight: 600; }
+.row.locked { color: var(--dim); cursor: not-allowed; }
+.row.locked .name { color: var(--dim); }
+.row .ext { color: var(--dim); }
+.row .ctf { color: var(--red); }
+.row .here { color: var(--amber); animation: blink 1.6s steps(1) infinite; }
+.legend { color: var(--dim); font-size: 0.86rem; }
+
+/* ---------- Home prompt ---------- */
+.cmdline { display: flex; align-items: baseline; gap: 0; }
+.cmdline input, .fill input {
+  flex: 1; min-width: 0; background: transparent; border: 0; color: var(--fg); font: inherit; padding: 0; outline: none; caret-color: var(--bright);
 }
-.btn:hover { filter: brightness(1.06); }
-.btn:active { transform: translateY(4px); box-shadow: 0 0 0 var(--bd); }
-.btn[disabled] { --b: var(--locked); --bd: var(--locked-deep); --bt: var(--muted); cursor: not-allowed; filter: none; }
-.btn.bad { --b: var(--bad); --bd: var(--bad-deep); }
-.btn.yellow { --b: var(--accent); --bd: var(--accent-deep); --bt: var(--accent-ink); }
-.btn.ghost { --b: var(--surface); --bd: var(--line); --bt: var(--ink); border: 2px solid var(--line); box-shadow: 0 3px 0 var(--line); }
-.linkbtn { background: none; border: 0; padding: 0.4em 0.2em; color: var(--muted); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-.linkbtn:hover { color: var(--ink); }
-
-/* ---------- Top bar ---------- */
-body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
-.topbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--surface); border-bottom: 2px solid var(--line); }
-.topbar-in { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 10px; }
-.brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 800; font-size: 1.35rem; letter-spacing: -0.01em; }
-.brand-mark { font-family: var(--font-mono); font-size: 0.8rem; background: var(--term-bg); color: var(--accent); padding: 4px 7px; border-radius: 8px; letter-spacing: 0; }
-.stats { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
-.stat { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; padding: 4px 10px; border-radius: 999px; font-variant-numeric: tabular-nums; }
-.stat.streak { color: #e8711c; }
-.stat.streak.cold { color: var(--muted); }
-.stat.xp { color: var(--accent-deep); }
-.stat.hearts { color: var(--bad); }
-
-/* ---------- Home ---------- */
-.home { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 40px; padding-block: 28px 80px; align-items: start; }
-.side { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 84px); display: flex; flex-direction: column; gap: 16px; }
-.card { background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius); padding: 18px; display: flex; flex-direction: column; gap: 10px; }
-.card h3 { font-size: 1.1rem; }
-.card p { color: var(--muted); font-size: 0.95rem; }
-.meter { height: 14px; background: var(--surface-2); border: 2px solid var(--line); border-radius: 999px; overflow: hidden; }
-.meter > span { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.4s; }
-.meter-label { display: flex; justify-content: space-between; font-size: 0.9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-size: 0.75rem; color: var(--muted); }
-.week .d { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.week .dot { width: 22px; height: 22px; border-radius: 50%; background: var(--surface-2); border: 2px solid var(--line); }
-.week .dot.on { background: #f08a2a; border-color: #c96a14; }
-
-.path { display: flex; flex-direction: column; gap: 36px; min-width: 0; }
-.unit-head {
-  background: var(--u); color: #fff; border-radius: var(--radius);
-  box-shadow: 0 5px 0 var(--ud);
-  padding: 18px 20px; display: flex; flex-direction: column; gap: 6px;
-}
-.unit-head .eyebrow { text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.78rem; font-weight: 700; opacity: 0.85; }
-.unit-head h2 { font-size: 1.6rem; }
-.unit-cmds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.unit-cmds span { font-family: var(--font-mono); font-size: 0.8rem; background: rgba(0, 0, 0, 0.2); padding: 2px 8px; border-radius: 6px; }
-
-.nodes { list-style: none; margin: 0; padding: 26px 0 0; display: flex; flex-direction: column; align-items: center; gap: 22px; }
-.nodes li { transform: translateX(calc(var(--x) * var(--zig, 1px))); display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative; }
-.node {
-  width: 76px; height: 70px; border-radius: 50%; border: 0;
-  background: var(--u); box-shadow: 0 7px 0 var(--ud);
-  color: #fff; display: grid; place-items: center;
-  font-family: var(--font-mono); font-weight: 600; font-size: 1.15rem;
-  transition: transform 0.08s, box-shadow 0.08s;
-}
-.node:active { transform: translateY(6px); box-shadow: 0 1px 0 var(--ud); }
-.node .icon { width: 30px; height: 30px; }
-.node.locked { background: var(--locked); box-shadow: 0 7px 0 var(--locked-deep); color: var(--muted); cursor: not-allowed; }
-.node.locked:active { transform: none; box-shadow: 0 7px 0 var(--locked-deep); }
-.node.done { background: var(--accent); box-shadow: 0 7px 0 var(--accent-deep); color: var(--accent-ink); }
-.node.challenge { border-radius: 22px; width: 84px; }
-.node.current { outline: 6px solid color-mix(in srgb, var(--u) 30%, transparent); outline-offset: 6px; }
-.node-label { font-size: 0.85rem; font-weight: 700; color: var(--muted); max-width: 140px; text-align: center; line-height: 1.25; }
-.bubble {
-  position: absolute; bottom: calc(100% + 10px); white-space: nowrap;
-  background: var(--surface); border: 2px solid var(--line); color: var(--u);
-  font-family: var(--font-display); font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.85rem;
-  padding: 5px 12px; border-radius: 10px; animation: bob 1.6s ease-in-out infinite;
-}
-.bubble::after { content: ""; position: absolute; left: 50%; top: 100%; width: 10px; height: 10px; background: var(--surface); border-right: 2px solid var(--line); border-bottom: 2px solid var(--line); transform: translate(-50%, -5px) rotate(45deg); }
-@keyframes bob { 50% { transform: translateY(-4px); } }
+.cmdline input:focus-visible, .fill input:focus-visible, .term-line input:focus-visible { outline: none; }
+.menu { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.key-btn { color: var(--cyan); }
+.key-btn .kb { color: var(--sel-fg); background: var(--cyan); padding: 0 6px; margin-right: 6px; font-weight: 600; }
+.key-btn:hover { color: var(--bright); }
+.key-btn:hover .kb { background: var(--bright); }
+.key-btn[disabled] { color: var(--dim); cursor: not-allowed; }
+.key-btn[disabled] .kb { background: var(--line); color: var(--dim); }
+.key-btn.danger { color: var(--red); }
+.key-btn.danger .kb { background: var(--red); }
 
 /* ---------- Lesson ---------- */
 .lesson { height: 100%; display: flex; flex-direction: column; }
-.lesson > .wrap { width: 100%; }
-.lesson-top { padding-block: 14px; display: flex; align-items: center; gap: 14px; }
-.x-btn { background: none; border: 0; color: var(--muted); padding: 6px; border-radius: 8px; display: grid; place-items: center; }
-.x-btn:hover { color: var(--ink); background: var(--surface-2); }
-.x-btn .icon { width: 26px; height: 26px; }
-.progress { flex: 1; height: 16px; background: var(--line); border-radius: 999px; overflow: hidden; }
-.progress > span { display: block; height: 100%; background: var(--go); border-radius: 999px; transition: width 0.35s ease; box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.12); }
-.lesson-hearts { display: flex; align-items: center; gap: 6px; color: var(--bad); font-weight: 700; font-variant-numeric: tabular-nums; }
+.lesson-top { background: var(--panel); border-bottom: 1px solid var(--line); }
+.lesson-top-in { display: flex; align-items: center; gap: 6px 18px; padding-block: 8px; flex-wrap: wrap; font-size: 0.88rem; }
+.lesson-top .title { color: var(--u); font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-ascii { white-space: pre; font-variant-numeric: tabular-nums; }
+.bar-ascii .fill-c { color: var(--u); }
 .stage { flex: 1; overflow-y: auto; }
-.stage-in { max-width: 760px; margin: 0 auto; padding-block: 18px 32px; display: flex; flex-direction: column; gap: 18px; }
-.step-kind { text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.78rem; font-weight: 700; color: var(--muted); }
-.stage h1 { font-size: clamp(1.5rem, 4vw, 2rem); }
-.prose { display: flex; flex-direction: column; gap: 12px; max-width: 65ch; }
-.prose ul { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; }
-.prose code { white-space: normal; }
-.warn { background: var(--bad-soft); border-left: 4px solid var(--bad); padding: 10px 14px; border-radius: 8px; }
-.example { background: var(--term-bg); color: var(--term-fg); border-radius: 12px; padding: 16px 18px; font-family: var(--font-mono); font-size: 0.95rem; overflow-x: auto; white-space: pre; margin: 0; line-height: 1.6; }
-.parts { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: baseline; }
-.parts dt { font-family: var(--font-mono); font-weight: 600; color: var(--accent-deep); }
-.parts dd { margin: 0; color: var(--muted); }
+.stage-in { max-width: 800px; padding-block: 22px 40px; display: flex; flex-direction: column; gap: 18px; }
+.kind { color: var(--sel-fg); background: var(--u); align-self: flex-start; padding: 0 8px; font-weight: 600; font-size: 0.82rem; letter-spacing: 0.08em; }
+.stage h1 { font-family: var(--font-crt); font-weight: 400; font-size: clamp(1.7rem, 5vw, 2.3rem); line-height: 1.1; color: var(--bright); text-shadow: var(--glow); }
+.stage h1::before { content: "# "; color: var(--dim); text-shadow: none; }
+.stage h1 code { font-family: var(--font-mono); font-size: 0.6em; vertical-align: 0.15em; text-shadow: none; }
+.stage h1 kbd { font-family: var(--font-mono); font-size: 0.6em; vertical-align: 0.15em; text-shadow: none; }
+.stage h1 b { text-shadow: var(--glow); }
+.prose { display: flex; flex-direction: column; gap: 12px; max-width: 72ch; }
+.prose ul { padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.prose li::before { content: "- "; color: var(--dim); }
+.warn { border-left: 2px solid var(--red); padding-left: 12px; color: var(--fg); }
+.warn::before { content: "WARNING: "; color: var(--red); font-weight: 600; }
+.boxed { position: relative; border: 1px solid var(--line); padding: 16px 16px 14px; margin-top: 8px; }
+.boxed > .label { position: absolute; top: -0.8em; left: 10px; background: var(--bg); padding: 0 6px; color: var(--dim); font-size: 0.82rem; }
+.example { white-space: pre; overflow-x: auto; color: var(--fg); }
+.parts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; }
+.parts dt { color: var(--amber); font-weight: 600; }
+.parts dd { color: var(--dim); min-width: 0; }
+.parts dd::before { content: "→ "; }
+.t-dir-demo { color: var(--cyan); font-weight: 600; }
 
-.choices { display: grid; gap: 10px; }
-.choice {
-  display: flex; align-items: center; gap: 14px; text-align: left;
-  background: var(--surface); border: 2px solid var(--line); border-bottom-width: 4px; border-radius: 12px; padding: 12px 16px;
-  font-family: var(--font-mono); font-size: 0.98rem;
-}
-.choice:hover:not([disabled]) { background: var(--surface-2); }
-.choice .key { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border: 2px solid var(--line); border-radius: 8px; font-size: 0.8rem; color: var(--muted); font-family: var(--font-body); font-weight: 700; }
-.choice.sel { border-color: var(--term-dir); background: color-mix(in srgb, var(--term-dir) 12%, var(--surface)); }
-.choice.right { border-color: var(--go); background: var(--go-soft); }
-.choice.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.choices { display: flex; flex-direction: column; gap: 4px; }
+.choice { display: flex; gap: 12px; padding: 6px 10px; align-items: baseline; border: 1px solid transparent; }
+.choice .key { color: var(--cyan); flex: none; }
+.choice:hover:not([disabled]) { border-color: var(--line); background: var(--panel); }
+.choice.sel { border-color: var(--cyan); background: var(--panel); }
+.choice.sel .key::before { content: ">"; }
+.choice.right { border-color: var(--bright); color: var(--bright); }
+.choice.right .key { color: var(--bright); }
+.choice.wrong { border-color: var(--red); color: var(--red); text-decoration: line-through; }
+.choice.wrong .key { color: var(--red); }
 .choice[disabled] { cursor: default; }
 
-.fill { display: flex; align-items: center; gap: 10px; background: var(--term-bg); color: var(--term-fg); border-radius: 12px; padding: 14px 16px; font-family: var(--font-mono); }
-.fill .p { color: var(--accent); white-space: nowrap; }
-.fill input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--term-fg); font: inherit; outline: none; caret-color: var(--accent); }
+.fill { display: flex; align-items: baseline; border: 1px solid var(--line); background: var(--panel); padding: 12px 14px; }
+.note { color: var(--dim); font-size: 0.88rem; }
+.hint { color: var(--fg); border-left: 2px solid var(--amber); padding-left: 12px; }
+.hint .lbl { color: var(--amber); }
+.hint-row { display: flex; gap: 18px; flex-wrap: wrap; }
+.linkbtn { color: var(--cyan); text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 4px; }
+.linkbtn:hover { color: var(--bright); }
 
-.goal { display: flex; flex-direction: column; gap: 10px; }
-.goal-text { font-size: 1.15rem; }
-.hint { background: var(--surface); border: 2px dashed var(--line); border-radius: 12px; padding: 10px 14px; color: var(--muted); }
-.hint b { color: var(--ink); }
-.hint-row { display: flex; gap: 14px; flex-wrap: wrap; }
+.goals { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.goals li { display: flex; gap: 10px; align-items: baseline; }
+.goals li .tick { flex: none; white-space: pre; }
+.goals li.ok { color: var(--bright); }
+.goals li.ok .tick { color: var(--bright); }
+.goals li.next .tick { color: var(--amber); }
+.goals li.wait { color: var(--dim); }
+.story { max-width: 72ch; }
 
-.goals { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.goals li { display: flex; gap: 10px; align-items: flex-start; background: var(--surface); border: 2px solid var(--line); border-radius: 12px; padding: 10px 14px; }
-.goals li .tick { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; margin-top: 1px; color: #fff; }
-.goals li.ok { border-color: var(--go); background: var(--go-soft); }
-.goals li.ok .tick { background: var(--go); border-color: var(--go); }
-.goals li.next { border-color: var(--term-dir); }
-.goals li.wait { opacity: 0.6; }
-.story { font-size: 1.05rem; max-width: 65ch; }
-
-/* ---------- Terminal ---------- */
-.term { background: var(--term-bg); color: var(--term-fg); border-radius: 12px; overflow: hidden; font-family: var(--font-mono); font-size: 0.92rem; box-shadow: 0 10px 30px rgba(15, 20, 35, 0.18); }
-.term-bar { background: var(--term-bar); display: flex; align-items: center; gap: 8px; padding: 9px 12px; color: var(--term-dim); font-size: 0.8rem; }
-.term-bar i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; display: inline-block; }
-.term-bar i:nth-child(2) { background: #febc2e; }
-.term-bar i:nth-child(3) { background: #28c840; }
-.term-bar span { margin-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.term-body { padding: 12px 14px 14px; height: 300px; overflow-y: auto; cursor: text; }
-.term-out { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
+/* ---------- Embedded terminal ---------- */
+.term { border: 1px solid var(--line); background: #020403; font-size: 0.93rem; }
+.term-bar { display: flex; justify-content: space-between; gap: 10px; padding: 3px 10px; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--dim); font-size: 0.8rem; }
+.term-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-body { padding: 10px 12px 12px; height: 320px; overflow-y: auto; cursor: text; }
+.term-out { white-space: pre-wrap; word-break: break-word; }
 .term-line { display: flex; align-items: baseline; white-space: pre; }
-.term-line input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--term-fg); font: inherit; padding: 0; outline: none; caret-color: var(--accent); }
-.term .p-user { color: var(--term-exe); font-weight: 600; }
-.term .p-path { color: var(--term-dir); font-weight: 600; }
-.t-dir { color: var(--term-dir); font-weight: 600; }
-.t-exe { color: var(--term-exe); font-weight: 600; }
-.t-match { color: var(--term-match); font-weight: 600; }
-.t-err { color: var(--term-err); }
-.t-dim { color: var(--term-dim); }
-.t-ok { color: var(--term-exe); }
-.stage .t-dir { background: var(--term-bg); padding: 0 0.3em; border-radius: 4px; }
+.term-line input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--fg); font: inherit; padding: 0; outline: none; caret-color: var(--bright); }
+.term .p-user { color: var(--bright); font-weight: 600; }
+.term .p-path { color: var(--cyan); font-weight: 600; }
+.t-dir { color: var(--cyan); font-weight: 600; }
+.t-exe { color: var(--bright); font-weight: 600; }
+.t-match { color: var(--sel-fg); background: var(--amber); }
+.t-err { color: var(--red); }
+.t-dim { color: var(--dim); }
+.t-ok { color: var(--bright); text-shadow: var(--glow); }
 
-/* ---------- Check bar ---------- */
-.checkbar { border-top: 2px solid var(--line); background: var(--surface); padding-bottom: env(safe-area-inset-bottom, 0px); }
-.checkbar.ok { background: var(--go-soft); border-color: transparent; }
-.checkbar.bad { background: var(--bad-soft); border-color: transparent; }
-.checkbar-in { max-width: 760px; margin: 0 auto; padding-block: 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.verdict { display: flex; gap: 12px; align-items: center; min-width: 0; flex: 1; }
-.verdict .badge { flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); }
-.verdict .badge .icon { width: 26px; height: 26px; }
-.checkbar.ok .verdict { color: var(--go-deep); }
-.checkbar.bad .verdict { color: var(--bad-deep); }
-.verdict h3 { font-size: 1.25rem; }
-.verdict p { font-size: 0.95rem; }
-:root[data-theme="dark"] .checkbar.ok .verdict, :root[data-theme="dark"] .checkbar.bad .verdict { color: var(--ink); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .checkbar.ok .verdict, :root:not([data-theme="light"]) .checkbar.bad .verdict { color: var(--ink); } }
-
-/* ---------- Result / modal screens ---------- */
-.center { min-height: 100%; display: grid; place-items: center; padding-block: 40px; }
-.result { max-width: 520px; width: 100%; display: flex; flex-direction: column; gap: 22px; align-items: center; text-align: center; }
-.result h1 { font-size: clamp(2rem, 6vw, 2.6rem); }
-.result-art { font-family: var(--font-mono); background: var(--term-bg); color: var(--term-exe); padding: 18px 22px; border-radius: 14px; text-align: left; white-space: pre; font-size: 0.9rem; max-width: 100%; overflow-x: auto; animation: pop 0.5s cubic-bezier(.2, 1.6, .4, 1); }
-@keyframes pop { from { transform: scale(0.8); opacity: 0.4; } }
-.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: 100%; }
-.tile { border: 2px solid var(--c); border-radius: 14px; overflow: hidden; }
-.tile b { display: block; background: var(--c); color: #fff; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em; padding: 4px; }
-.tile span { display: block; padding: 10px 4px; font-family: var(--font-display); font-weight: 800; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
-.actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
-
-/* ---------- Responsive ---------- */
-@media (max-width: 860px) {
-  .home { grid-template-columns: minmax(0, 1fr); gap: 28px; }
-  .side { position: static; order: -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-  .side .about { display: none; }
+/* ---------- Verdict bar ---------- */
+.checkbar { border-top: 1px solid var(--line); background: var(--panel); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.checkbar.okbar { border-top-color: var(--bright); }
+.checkbar.badbar { border-top-color: var(--red); }
+.checkbar-in { max-width: 800px; padding-block: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px 20px; flex-wrap: wrap; }
+.verdict { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.verdict .head { font-weight: 600; white-space: pre-wrap; }
+.verdict p { color: var(--fg); font-size: 0.92rem; }
+.btn {
+  border: 1px solid var(--bright); color: var(--bright); padding: 8px 16px; font-weight: 600; letter-spacing: 0.06em; text-transform: lowercase; white-space: nowrap;
+  text-shadow: var(--glow);
 }
-@media (max-width: 520px) {
-  body { font-size: 16px; }
-  .nodes li { --zig: 0.6px; }
-  .brand-name { display: none; }
-  .stat { padding: 4px 6px; }
+.btn::before { content: "[ "; color: var(--dim); }
+.btn::after { content: " ]"; color: var(--dim); }
+.btn:hover:not([disabled]), .btn:focus-visible { background: var(--bright); color: var(--sel-fg); text-shadow: none; outline: none; }
+.btn:hover:not([disabled])::before, .btn:hover:not([disabled])::after, .btn:focus-visible::before, .btn:focus-visible::after { color: var(--sel-fg); }
+.btn[disabled] { border-color: var(--line); color: var(--dim); text-shadow: none; cursor: not-allowed; }
+.btn.bad { border-color: var(--red); color: var(--red); text-shadow: none; }
+.btn.bad:hover, .btn.bad:focus-visible { background: var(--red); color: var(--sel-fg); }
+.btn .enter { color: var(--dim); font-weight: 400; }
+
+/* ---------- Result / boot ---------- */
+.center { min-height: 100%; display: flex; align-items: center; padding-block: 40px; }
+.result { display: flex; flex-direction: column; gap: 18px; max-width: 640px; }
+.result pre { white-space: pre; overflow-x: auto; font: inherit; }
+.result .big { color: var(--bright); text-shadow: var(--glow); font-size: clamp(0.55rem, 2.3vw, 0.95rem); line-height: 1.3; }
+.result .bigbad { color: var(--red); font-size: clamp(0.55rem, 2.3vw, 0.95rem); line-height: 1.3; }
+.actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.boot { padding-block: 24px; white-space: pre-wrap; font-size: 0.92rem; }
+.boot .okt { color: var(--bright); }
+
+@media (max-width: 560px) {
+  body { font-size: 14px; }
   .term-body { height: 260px; }
-  .checkbar-in .btn { width: 100%; }
+  .checkbar-in .btn { width: 100%; text-align: center; }
+  .hide-sm { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
 </style>
-<div id="app" aria-live="polite"></div>
+<div id="app"></div>
 <script>
 /* ShellPath simulated Linux: a tiny in-memory file system and a bash-like shell.
    Nothing here touches a real computer. */
@@ -435,7 +395,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     hostname: 'print the computer name',
   };
 
-  const TYPOS = { dir: 'ls', cls: 'clear', type: 'cat', del: 'rm', copy: 'cp', move: 'mv', md: 'mkdir', sl: 'ls', 'cd..': 'cd ..', exit: null, quit: null };
+  const TYPOS = { print: 'echo', say: 'echo', write: 'echo', dir: 'ls', cls: 'clear', type: 'cat', del: 'rm', copy: 'cp', move: 'mv', md: 'mkdir', sl: 'ls', 'cd..': 'cd ..', exit: null, quit: null };
 
   /* ---------- Shell ---------- */
 
@@ -1110,7 +1070,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     return res('', errs.join('\n'));
   }
 
-  global.ShellPathOS = { Shell, FS, HOME, stripMarks, MAN };
+  global.ShellPathOS = { Shell, FS, HOME, stripMarks, MAN, COMMANDS: Object.keys(CMDS) };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 </script>
@@ -1157,7 +1117,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   ].join('\n') + '\n';
 
   const BASE_HOME = () => ({
-    'notes.txt': 'Things to remember:\n- The terminal is just another way to talk to the computer.\n- Every command is a tiny program.\n- Practise a little every day.\n',
+    'notes.txt': 'Things to remember:\n- The terminal is just another way to talk to the computer.\n- Every command is a tiny program.\n- Practice a little every day.\n',
     'todo.txt': 'water the plants\nlearn the ls command\nbuy coffee\ncall grandma\nfinish the Linux course\n',
     Documents: {
       'letter.txt': 'Dear future me,\n\nI hope you know your way around the terminal by now.\n\nLove,\nPast me\n',
@@ -1265,7 +1225,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
             { type: 'task', goal: 'Ask the computer who you are. Type <code>whoami</code> and press <kbd>Enter</kbd>.', check: ran('whoami'), hint: 'Type the letters w h o a m i with no spaces, then press Enter.', answer: 'whoami' },
             { type: 'learn', title: 'Commands and arguments', body: '<p>Most commands take extra words called <b>arguments</b>. They tell the command what to work on.</p><p>In <code>echo hello there</code>, <code>echo</code> is the command and <code>hello</code> and <code>there</code> are arguments. <code>echo</code> simply prints its arguments back to you.</p>' },
             { type: 'task', goal: 'Make the computer say hello. Run <code>echo hello</code>.', check: ran('echo', (a) => a.join(' ').toLowerCase().includes('hello')), hint: 'Type echo, a space, then hello.', answer: 'echo hello' },
-            { type: 'fill', q: 'Type the command that prints the words <b>I love Linux</b>.', answers: ['echo I love Linux'] },
+            { type: 'fill', q: 'Use <code>echo</code> to print the words <b>I love Linux</b>. Type the whole command.', answers: ['echo I love Linux'], hint: 'echo, a space, then the words you want printed.' },
             { type: 'task', goal: 'The screen is getting busy. Run <code>clear</code> to wipe it. You can also press <kbd>Ctrl</kbd>+<kbd>L</kbd>.', check: ran('clear'), hint: 'Just type clear and press Enter.', answer: 'clear' },
           ],
         },
@@ -1276,9 +1236,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
             { type: 'learn', title: 'pwd: print working directory', body: '<p>The directory you are in right now is your <b>working directory</b>. The <code>pwd</code> command prints it.</p>' },
             { type: 'task', goal: 'Find out where you are. Run <code>pwd</code>.', check: ran('pwd'), hint: 'Three letters: p w d.', answer: 'pwd' },
             { type: 'quiz', q: 'What did <code>pwd</code> print?', choices: ['/home/learner', '/', '/learner/home', 'learner@shellpath'], answer: 0, explain: '/home/learner is your home directory. The ~ in the prompt is short for it.' },
-            { type: 'learn', title: 'ls: list', body: '<p><code>ls</code> lists what is inside a directory. Directories show up in <span class="t-dir">blue</span> and ordinary files in white.</p>' },
+            { type: 'learn', title: 'ls: list', body: '<p><code>ls</code> lists what is inside a directory. Directories show up in <span class="t-dir">cyan</span> and ordinary files in plain text.</p>' },
             { type: 'task', goal: 'See what is in your home directory. Run <code>ls</code>.', check: ran('ls'), hint: 'Lowercase L, then s.', answer: 'ls' },
-            { type: 'quiz', q: 'Which of these in your home directory is a <b>directory</b>?', choices: ['notes.txt', 'Documents', 'todo.txt', 'whoami'], answer: 1, explain: 'Documents was shown in blue, which marks a directory.' },
+            { type: 'quiz', q: 'Which of these in your home directory is a <b>directory</b>?', choices: ['notes.txt', 'Documents', 'todo.txt', 'whoami'], answer: 1, explain: 'Documents was shown in cyan, which marks a directory.' },
             { type: 'task', goal: 'Peek inside a directory without going there. Run <code>ls Documents</code>.', check: ran('ls', argEnds('Documents')), hint: 'ls, a space, then the directory name. Capital D matters: Linux names are case-sensitive.', answer: 'ls Documents' },
           ],
         },
@@ -1326,7 +1286,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
             { type: 'task', goal: 'Without moving, list the log files in <code>/var/log</code>.', check: ran('ls', argEnds('/var/log')), hint: 'Give ls the absolute path.', answer: 'ls /var/log' },
             { type: 'task', goal: 'Go to your Pictures directory with one command, from right here.', check: cwdIs(HOME + '/Pictures'), hint: 'Start the path with ~ or /home/learner.', answer: 'cd ~/Pictures' },
             { type: 'quiz', q: 'You are in <code>/home/learner/Pictures</code>. Which command takes you to <code>/home/learner/Documents</code>?', choices: ['cd ../Documents', 'cd Documents', 'cd /Documents', 'cd ..Documents'], answer: 0, explain: '.. goes up to /home/learner, then /Documents goes down into Documents.' },
-            { type: 'fill', q: 'Type a command that takes you to the <b>root</b> directory, the very top of the tree.', answers: ['cd /'] },
+            { type: 'fill', q: 'Type a command that takes you to the <b>root</b> directory, the very top of the tree.', answers: ['cd /'], hint: 'Use cd. The root directory is written as a single slash.' },
           ],
         },
         {
@@ -1393,7 +1353,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
             { type: 'learn', title: 'Choose how many', body: '<p>Add <code>-n</code> and a number to choose how many lines you get.</p>', example: 'tail -n 3 /var/log/syslog' },
             { type: 'task', goal: 'Show only the <b>first 3</b> lines of <code>/var/log/syslog</code>.', check: ran('head', (a) => countIs(3)(a) && argEnds('syslog')(a)), hint: 'head -n 3 then the file.', answer: 'head -n 3 /var/log/syslog' },
             { type: 'quiz', q: 'Logs add new lines at the bottom. Which command shows the <b>most recent</b> entries?', choices: ['tail', 'head', 'pwd', 'ls -a'], answer: 0 },
-            { type: 'fill', q: 'Type the command that shows the last 2 lines of <code>todo.txt</code>.', answers: ['tail -n 2 todo.txt', 'tail -2 todo.txt', 'tail -n2 todo.txt'] },
+            { type: 'fill', q: 'Type the command that shows the last 2 lines of <code>todo.txt</code>.', answers: ['tail -n 2 todo.txt', 'tail -2 todo.txt', 'tail -n2 todo.txt'], hint: 'tail -n NUMBER FILE' },
           ],
         },
         {
@@ -1456,7 +1416,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
             { type: 'task', goal: 'Read your shopping list.', check: ran('cat', argEnds('shopping.txt')), hint: 'cat shopping.txt', answer: 'cat shopping.txt' },
             { type: 'quiz', q: '<code>shopping.txt</code> contains milk and eggs. You run <code>echo bread &gt; shopping.txt</code>. What is in the file now?', choices: ['Only bread', 'milk, eggs and bread', 'milk and eggs', 'Nothing'], answer: 0, explain: 'A single > replaces the whole file.' },
             { type: 'task', goal: 'Any command\'s output can go to a file. Save a list of your home directory into <code>files.txt</code>.', check: fileHas(HOME + '/files.txt', 'notes.txt'), hint: 'ls > files.txt', answer: 'ls > files.txt' },
-            { type: 'fill', q: 'Type the command that adds the line <b>call mum</b> to the end of <code>todo.txt</code>.', answers: ['echo call mum >> todo.txt'] },
+            { type: 'fill', q: 'Type the command that adds the line <b>call mum</b> to the end of <code>todo.txt</code>.', answers: ['echo call mum >> todo.txt'], hint: 'echo the text, then two arrows (>>) and the file name.' },
           ],
         },
         {
@@ -1632,28 +1592,42 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 
 </script>
 <script>
-/* ShellPath game: path, lessons, XP, streaks and hearts. */
+/* ShellPath game: course tree, lessons, XP, streaks, hearts and ranks, all drawn as a terminal session. */
 (function () {
   'use strict';
-  const { Shell, stripMarks } = window.ShellPathOS;
+  const { Shell, stripMarks, COMMANDS } = window.ShellPathOS;
   const { UNITS, HOME } = window.ShellPathCourse;
 
   const STORE = 'shellpath-progress-v1';
   const MAX_HEARTS = 5;
   const REFILL_MS = 30 * 60 * 1000;
   const DAILY_GOAL = 30;
+  const RANKS = [[0, 'n00b'], [40, 'script_kiddie'], [120, 'h4x0r'], [240, '1337'], [360, 'r00t']];
   const app = document.getElementById('app');
 
-  /* ---------- Icons ---------- */
-  const ICON = {
-    flame: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c1 3.5 5 6 5 11a5 5 0 0 1-10 0c0-2.2 1-3.8 2.3-5 .2 1.6.9 2.7 2 3.2C10.6 8.3 11.3 5 12 2z"/></svg>',
-    heart: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.4C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.5 1.1 4.4 2.4.9-1.3 2.3-2.4 4.4-2.4 3.6 0 5.7 3.7 4.2 7.1C19.5 16.4 12 21 12 21z"/></svg>',
-    bolt: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.6L13.5 2z"/></svg>',
-    check: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
-    cross: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
-    lock: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V8a3 3 0 0 0-6 0v2z"/></svg>',
-    flag: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 2h2v20H5zM8 3h11l-2.5 4.5L19 12H8z"/></svg>',
+  /* ---------- Tiny figlet ("standard" font, unsmushed) ---------- */
+  const GLYPHS = {
+    S: ['  ____  ', ' / ___| ', ' \\___ \\ ', '  ___) |', ' |____/ '],
+    h: [' _     ', '| |__  ', "| '_ \\ ", '| | | |', '|_| |_|'],
+    e: ['      ', '  ___ ', ' / _ \\', '|  __/', ' \\___|'],
+    l: [' _ ', '| |', '| |', '| |', '|_|'],
+    P: [' ____  ', '|  _ \\ ', '| |_) |', '|  __/ ', '|_|    '],
+    a: ['       ', '  __ _ ', ' / _` |', '| (_| |', ' \\__,_|'],
+    t: [' _   ', '| |_ ', '| __|', '| |_ ', ' \\__|'],
+    O: ['  ___  ', ' / _ \\ ', '| | | |', '| |_| |', ' \\___/ '],
+    K: [' _  __', '| |/ /', "| ' / ", '| . \\ ', '|_|\\_\\'],
+    W: ['__        __', '\\ \\      / /', ' \\ \\ /\\ / / ', '  \\ V  V /  ', '   \\_/\\_/   '],
+    N: [' _   _ ', '| \\ | |', '|  \\| |', '| |\\  |', '|_| \\_|'],
+    E: [' _____ ', '| ____|', '|  _|  ', '| |___ ', '|_____|'],
+    D: [' ____  ', '|  _ \\ ', '| | | |', '| |_| |', '|____/ '],
+    G: ['  ____ ', ' / ___|', '| |  _ ', '| |_| |', ' \\____|'],
+    A: ['    _    ', '   / \\   ', '  / _ \\  ', ' / ___ \\ ', '/_/   \\_\\'],
+    M: [' __  __ ', '|  \\/  |', '| |\\/| |', '| |  | |', '|_|  |_|'],
+    V: ['__     __', '\\ \\   / /', ' \\ \\ / / ', '  \\ V /  ', '   \\_/   '],
+    R: [' ____  ', '|  _ \\ ', '| |_) |', '|  _ < ', '|_| \\_\\'],
+    ' ': ['   ', '   ', '   ', '   ', '   '],
   };
+  const figlet = (word) => [0, 1, 2, 3, 4].map((r) => word.split('').map((c) => GLYPHS[c][r]).join('').replace(/\s+$/, '')).join('\n');
 
   /* ---------- State ---------- */
   const dayKey = (d) => { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -1665,13 +1639,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { /* ignore */ } }
 
   function tick() {
-    // refill hearts over time
     if (S.hearts < MAX_HEARTS) {
       const n = Math.floor((Date.now() - S.heartsAt) / REFILL_MS);
       if (n > 0) { S.hearts = Math.min(MAX_HEARTS, S.hearts + n); S.heartsAt += n * REFILL_MS; }
     }
     if (S.hearts >= MAX_HEARTS) S.heartsAt = Date.now();
-    // streak lapses after a missed day
     if (S.lastDay && dayDiff(S.lastDay, dayKey()) > 1) S.streak = 0;
     if (S.dailyDay !== dayKey()) { S.dailyXp = 0; S.dailyDay = dayKey(); }
   }
@@ -1689,101 +1661,205 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     save();
   }
   function loseHeart() { if (S.hearts >= MAX_HEARTS) S.heartsAt = Date.now(); S.hearts = Math.max(0, S.hearts - 1); save(); }
-  function nextHeartIn() { const ms = REFILL_MS - (Date.now() - S.heartsAt); const m = Math.max(0, Math.ceil(ms / 60000)); return m + ' min'; }
+  function nextHeartIn() { const ms = REFILL_MS - (Date.now() - S.heartsAt); return Math.max(1, Math.ceil(ms / 60000)) + ' min'; }
+  const rankOf = (xp) => { let r = RANKS[0]; for (const x of RANKS) if (xp >= x[0]) r = x; return r[1]; };
+  const nextRank = (xp) => RANKS.find((x) => x[0] > xp);
 
   /* ---------- Course helpers ---------- */
   const FLAT = [];
-  UNITS.forEach((u) => u.lessons.forEach((l) => FLAT.push({ unit: u, lesson: l })));
+  UNITS.forEach((u, ui) => u.lessons.forEach((l, li) => FLAT.push({ unit: u, lesson: l, num: `${ui + 1}.${li + 1}` })));
+  const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  const fileName = (l) => slug(l.title) + (l.challenge ? '.ctf' : '.sh');
+  const unitDir = (u) => `unit_${String(UNITS.indexOf(u) + 1).padStart(2, '0')}`;
   const isUnlocked = (id) => { const i = FLAT.findIndex((x) => x.lesson.id === id); return i === 0 || !!S.done[FLAT[i - 1].lesson.id]; };
   const currentId = () => { const x = FLAT.find((f) => !S.done[f.lesson.id]); return x ? x.lesson.id : null; };
+  const doneCount = () => FLAT.filter((f) => S.done[f.lesson.id]).length;
 
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const termHTML = (s) => esc(s).replace(/\x01d/g, '<span class="t-dir">').replace(/\x01x/g, '<span class="t-exe">').replace(/\x01m/g, '<span class="t-match">').replace(/\x02/g, '</span>');
   const normCmd = (s) => s.trim().replace(/["']/g, '').replace(/\s+/g, ' ').toLowerCase();
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const ps1 = (path) => `<span class="u">learner@shellpath</span>:<span class="h">${esc(path || '~')}</span>$ `;
+  const asciiBar = (n, total, width) => {
+    const f = total ? Math.round((n / total) * width) : 0;
+    return `[<span class="fill-c">${'#'.repeat(f)}</span><span class="dim">${'.'.repeat(width - f)}</span>]`;
+  };
+  const hpHTML = () => `<span class="hp" aria-label="${S.hearts} of ${MAX_HEARTS} hearts">${'♥'.repeat(S.hearts)}<span class="off">${'♥'.repeat(MAX_HEARTS - S.hearts)}</span></span>`;
+  const isTouch = () => window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 
-  /* ---------- Top bar ---------- */
-  function topbar() {
+  /* ---------- Status bar ---------- */
+  function statusBar() {
     tick();
-    return `<header class="topbar"><div class="wrap topbar-in">
-      <div class="brand"><span class="brand-mark">&gt;_</span><span class="brand-name">ShellPath</span></div>
-      <div class="stats">
-        <span class="stat streak ${S.streak ? '' : 'cold'}" title="Day streak">${ICON.flame}${S.streak}</span>
-        <span class="stat xp" title="Total XP">${ICON.bolt}${S.xp}</span>
-        <span class="stat hearts" title="Hearts${S.hearts < MAX_HEARTS ? ': next in ' + nextHeartIn() : ''}">${ICON.heart}${S.hearts}</span>
-      </div></div></header>`;
+    return `<header class="status"><div class="wrap status-in">
+      <span><span class="tab">[shellpath]</span> <span class="dim hide-sm">0:course*</span></span>
+      <span class="stats">
+        <span><span class="k">streak:</span>${S.streak}d</span>
+        <span><span class="k">xp:</span>${S.xp}</span>
+        <span><span class="k">hp:</span>${hpHTML()}</span>
+        <span class="hide-sm"><span class="k">rank:</span><span class="warnc">${rankOf(S.xp)}</span></span>
+      </span></div></header>`;
+  }
+
+  /* ---------- Boot sequence ---------- */
+  function boot() {
+    let skip = false;
+    try { skip = sessionStorage.getItem('shellpath-booted') === '1'; sessionStorage.setItem('shellpath-booted', '1'); } catch (e) { skip = true; }
+    if (skip || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return renderHome();
+    const lines = [
+      '<span class="glow">ShellPath BIOS v1.337</span>  (c) the penguin collective',
+      'Memory test: 640K ought to be enough for anybody ... ok',
+      '[  <span class="okt">OK</span>  ] Mounted /home/learner',
+      `[  <span class="okt">OK</span>  ] Started curriculum daemon (${FLAT.length} lessons, ${UNITS.length} units)`,
+      `[  <span class="okt">OK</span>  ] Restored progress: ${S.xp} xp, ${S.streak} day streak`,
+      '[  <span class="okt">OK</span>  ] Reached target: learning',
+      '',
+      'shellpath login: <span class="glow">learner</span>',
+    ];
+    app.innerHTML = '<div class="wrap boot" id="boot"></div>';
+    const el = document.getElementById('boot');
+    let i = 0; let done = false;
+    const finish = () => { if (done) return; done = true; clearInterval(t); removeEventListener('keydown', finish); removeEventListener('pointerdown', finish); renderHome(); };
+    const t = setInterval(() => { if (i < lines.length) { el.insertAdjacentHTML('beforeend', lines[i++] + '\n'); } else setTimeout(finish, 350); }, 110);
+    addEventListener('keydown', finish); addEventListener('pointerdown', finish);
   }
 
   /* ---------- Home ---------- */
-  const ZIG = [0, 48, 72, 48, 0, -48, -72, -48];
+  let homeLog = [];
+  let pendingReset = false;
 
   function renderHome() {
     L = null;
     const cur = currentId();
-    let zi = 0;
-    const units = UNITS.map((u, ui) => {
-      const nodes = u.lessons.map((l) => {
-        const done = !!S.done[l.id]; const open = isUnlocked(l.id); const isCur = l.id === cur;
-        const cls = ['node', l.challenge ? 'challenge' : '', done ? 'done' : open ? '' : 'locked', isCur ? 'current' : ''].join(' ');
-        const icon = done ? ICON.check : !open ? ICON.lock : l.challenge ? ICON.flag : '&gt;_';
-        const x = ZIG[zi++ % ZIG.length];
-        const label = `${l.challenge ? 'Challenge: ' : ''}${l.title}${done ? ' (completed)' : !open ? ' (locked)' : ''}`;
-        return `<li style="--x:${x}">
-          ${isCur ? `<span class="bubble">${S.done[FLAT[0].lesson.id] ? 'Next' : 'Start'}</span>` : ''}
-          <button class="${cls}" data-lesson="${l.id}" ${open ? '' : 'aria-disabled="true"'} aria-label="${esc(label)}">${icon}</button>
-          <span class="node-label">${esc(l.title)}</span></li>`;
-      }).join('');
-      return `<section class="unit" style="--u:var(--${u.color});--ud:var(--${u.color}-deep)">
-        <div class="unit-head"><p class="eyebrow">Unit ${ui + 1}</p><h2>${esc(u.title)}</h2><p>${esc(u.desc)}</p>
-          <div class="unit-cmds">${u.cmds.map((c) => `<span>${esc(c)}</span>`).join('')}</div></div>
-        <ol class="nodes">${nodes}</ol></section>`;
-    }).join('');
-
-    const goalPct = Math.min(100, Math.round((S.dailyXp / DAILY_GOAL) * 100));
     const today = new Date(); const days = new Set(S.days || []);
     const week = Array.from({ length: 7 }, (_, i) => {
       const d = new Date(today); d.setDate(today.getDate() - (6 - i));
-      return `<div class="d"><span class="dot ${days.has(dayKey(d)) ? 'on' : ''}"></span>${'SMTWTFS'[d.getDay()]}</div>`;
-    }).join('');
-    const doneCount = Object.keys(S.done).length;
-    const canPractice = practicePool().length >= 3;
+      return days.has(dayKey(d)) ? '<span class="ok">■</span>' : '<span class="dim">·</span>';
+    }).join(' ');
+    const weekLbl = Array.from({ length: 7 }, (_, i) => { const d = new Date(today); d.setDate(today.getDate() - (6 - i)); return 'SMTWTFS'[d.getDay()]; }).join(' ');
+    const nr = nextRank(S.xp);
 
-    app.innerHTML = topbar() + `<main class="wrap home">
-      <div class="path">${units}</div>
-      <aside class="side">
-        <div class="card"><h3>Daily goal</h3>
-          <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="${DAILY_GOAL}" aria-valuenow="${Math.min(S.dailyXp, DAILY_GOAL)}"><span style="width:${goalPct}%"></span></div>
-          <div class="meter-label"><span>${S.dailyXp} / ${DAILY_GOAL} XP today</span><span>${goalPct >= 100 ? 'Done!' : ''}</span></div>
-          <div class="week" aria-label="Days practised this week">${week}</div>
+    const tree = [`<div class="line glow">~/course/</div>`];
+    UNITS.forEach((u, ui) => {
+      const lastU = ui === UNITS.length - 1;
+      const dn = u.lessons.filter((l) => S.done[l.id]).length;
+      const uPre = lastU ? '└── ' : '├── ';
+      const cPre = lastU ? '    ' : '│   ';
+      tree.push(`<div class="line unit-line" style="--u:var(--${u.color})"><span class="pre">${uPre}</span>${unitDir(u)}_${slug(u.title)}/ <span class="count">[${dn}/${u.lessons.length}]${dn === u.lessons.length ? ' <span class="ok">pwned</span>' : ''}</span></div>`);
+      tree.push(`<div class="line unit-cmds"><span class="pre">${cPre}│   </span># ${esc(u.cmds.join(' '))}</div>`);
+      u.lessons.forEach((l, li) => {
+        const lastL = li === u.lessons.length - 1;
+        const done = !!S.done[l.id]; const open = isUnlocked(l.id); const isCur = l.id === cur;
+        const st = done ? '[x]' : isCur ? '[>]' : open ? '[ ]' : '[#]';
+        const cls = ['row', done ? 'done' : '', isCur ? 'current' : '', !open ? 'locked' : ''].join(' ');
+        const name = slug(l.title);
+        tree.push(`<div class="line" style="--u:var(--${u.color})"><span class="pre">${cPre}${lastL ? '└── ' : '├── '}</span><button class="${cls}" data-lesson="${l.id}" ${open ? '' : 'aria-disabled="true"'} aria-label="${esc(`Lesson ${ui + 1}.${li + 1}: ${l.title}${l.challenge ? ', challenge' : ''}${done ? ', completed' : !open ? ', locked' : ''}`)}"><span class="st">${st}</span> <span class="name">${name}</span><span class="ext ${l.challenge ? 'ctf' : ''}">${l.challenge ? '.ctf' : '.sh'}</span>${isCur ? ' <span class="here">&lt;- you are here</span>' : ''}</button></div>`);
+      });
+    });
+
+    app.innerHTML = statusBar() + `<main class="wrap session">
+      <section class="block">
+        <div class="ps1">${ps1()}cat /etc/motd</div>
+        <pre class="banner" aria-label="ShellPath">${esc(figlet('ShellPath'))}</pre>
+        <p class="tagline">learn linux one command at a time. <b>${doneCount()}/${FLAT.length}</b> lessons pwned.</p>
+      </section>
+      <section class="block">
+        <div class="ps1">${ps1()}./status</div>
+        <dl class="kv">
+          <dt>daily_goal</dt><dd><span class="bar-ascii" style="--u:var(--bright)">${asciiBar(Math.min(S.dailyXp, DAILY_GOAL), DAILY_GOAL, 20)}</span> ${S.dailyXp}/${DAILY_GOAL} xp${S.dailyXp >= DAILY_GOAL ? ' <span class="ok">done</span>' : ''}</dd>
+          <dt>streak</dt><dd>${S.streak} day${S.streak === 1 ? '' : 's'} &nbsp;${week} <span class="dim">(${weekLbl})</span></dd>
+          <dt>hp</dt><dd>${hpHTML()} ${S.hearts < MAX_HEARTS ? `<span class="dim">+1 in ${nextHeartIn()}</span>` : '<span class="dim">full</span>'}</dd>
+          <dt>rank</dt><dd><span class="warnc">${rankOf(S.xp)}</span> ${nr ? `<span class="dim">${nr[0] - S.xp} xp to ${nr[1]}</span>` : '<span class="ok">max rank. you are root.</span>'}</dd>
+        </dl>
+      </section>
+      <section class="block">
+        <div class="ps1">${ps1()}tree ~/course</div>
+        <p class="legend">[x] done  [&gt;] next  [ ] open  [#] locked   .ctf = challenge</p>
+        <nav class="tree" aria-label="Course">${tree.join('')}</nav>
+      </section>
+      <section class="block" id="home-log">${homeLog.join('')}</section>
+      <section class="block">
+        <label class="cmdline"><span class="ps1">${ps1()}</span><input id="home-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Type a command, for example start or help" placeholder="start"></label>
+        <div class="menu">
+          <button class="key-btn" data-cmd="start"><span class="kb">⏎</span>${cur ? 'start next lesson' : 'all done!'}</button>
+          <button class="key-btn" data-cmd="practice" ${practicePool().length >= 3 ? '' : 'disabled'}><span class="kb">p</span>practice</button>
+          <button class="key-btn" data-cmd="help"><span class="kb">?</span>help</button>
+          <button class="key-btn danger" data-cmd="reset"><span class="kb">r</span>reset</button>
         </div>
-        <div class="card"><h3>Practice</h3>
-          <p>${canPractice ? 'Review questions from lessons you have finished. Earns a heart back.' : 'Finish a couple of lessons to unlock practice.'}</p>
-          <button class="btn ghost" id="practice" ${canPractice ? '' : 'disabled'}>Practise</button>
-        </div>
-        <div class="card about"><h3>How it works</h3>
-          <p>Each lesson teaches a few commands, then you type them into a safe pretend terminal. Nothing you do here can harm your computer.</p>
-          <p>Wrong answers cost a heart. Hearts come back every 30 minutes, or earn one by practising.</p>
-          <p>${doneCount} of ${FLAT.length} lessons completed.</p>
-          <button class="linkbtn" id="reset">Reset my progress</button>
-        </div>
-      </aside></main>`;
+      </section>
+    </main>`;
 
     app.querySelectorAll('[data-lesson]').forEach((b) => b.addEventListener('click', () => {
-      if (!isUnlocked(b.dataset.lesson)) return;
-      startLesson(b.dataset.lesson);
+      if (isUnlocked(b.dataset.lesson)) startLesson(b.dataset.lesson);
+      else homeSay(`<span class="err">bash: ./${esc(fileName(FLAT.find((f) => f.lesson.id === b.dataset.lesson).lesson))}: Permission denied</span> <span class="dim">(finish the lessons before it first)</span>`, `./${fileName(FLAT.find((f) => f.lesson.id === b.dataset.lesson).lesson)}`);
     }));
-    const pb = document.getElementById('practice'); if (pb) pb.onclick = startPractice;
-    document.getElementById('reset').onclick = confirmReset;
-    const curBtn = app.querySelector('.node.current');
-    if (curBtn && !renderHome.scrolled) { renderHome.scrolled = true; curBtn.scrollIntoView({ block: 'center' }); }
+    app.querySelectorAll('[data-cmd]').forEach((b) => b.addEventListener('click', () => homeCommand(b.dataset.cmd)));
+    const inp = document.getElementById('home-input');
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); const v = inp.value; inp.value = ''; homeCommand(v.trim() || 'start'); }
+    });
+    if (!renderHome.scrolled) {
+      renderHome.scrolled = true;
+      const c = app.querySelector('.row.current');
+      if (c && doneCount() > 0) c.scrollIntoView({ block: 'center' });
+    }
   }
 
-  function confirmReset() {
-    const card = document.getElementById('reset').parentElement;
-    card.innerHTML = `<h3>Reset progress?</h3><p>This clears your XP, streak and completed lessons. It cannot be undone.</p>
-      <div class="actions"><button class="btn bad" id="reset-yes">Reset</button><button class="btn ghost" id="reset-no">Keep</button></div>`;
-    document.getElementById('reset-yes').onclick = () => { S = fresh(); save(); renderHome(); };
-    document.getElementById('reset-no').onclick = renderHome;
+  function homeSay(html, cmd) {
+    homeLog.push(`<div class="ps1">${ps1()}${esc(cmd)}</div><pre class="out">${html}</pre>`);
+    homeLog = homeLog.slice(-6);
+    const log = document.getElementById('home-log');
+    if (log) { log.innerHTML = homeLog.join(''); }
+    const inp = document.getElementById('home-input');
+    if (inp) { inp.scrollIntoView({ block: 'nearest' }); if (!isTouch()) inp.focus({ preventScroll: true }); }
+  }
+
+  function homeCommand(raw) {
+    const [cmd, ...args] = raw.trim().split(/\s+/);
+    const lc = (cmd || '').toLowerCase();
+    if (pendingReset) {
+      pendingReset = false;
+      if (lc === 'yes' || lc === 'y') { S = fresh(); save(); homeLog = []; homeLog.push(`<pre class="out"><span class="warnc">progress wiped. fresh start.</span></pre>`); return renderHome(); }
+      return homeSay('reset cancelled.', raw);
+    }
+    if (lc === 'start' || lc === 'next' || lc === 'continue') {
+      const c = currentId();
+      if (!c) return homeSay('<span class="ok">every lesson pwned. replay any lesson from the tree, or practice.</span>', raw);
+      return startLesson(c);
+    }
+    if (lc === 'practice' || lc === 'p') {
+      if (practicePool().length < 3) return homeSay('practice: finish a couple of lessons first.', raw);
+      return startPractice();
+    }
+    if (lc === 'play' || /^\.\//.test(cmd) || /^\d+\.\d+$/.test(cmd)) {
+      const key = lc === 'play' ? args[0] || '' : cmd;
+      const f = FLAT.find((x) => x.num === key || './' + fileName(x.lesson) === key || fileName(x.lesson) === key || slug(x.lesson.title) === key);
+      if (!f) return homeSay(`<span class="err">play: no lesson called '${esc(key)}'</span>. try a number like 1.2`, raw);
+      if (!isUnlocked(f.lesson.id)) return homeSay(`<span class="err">bash: ./${esc(fileName(f.lesson))}: Permission denied</span> <span class="dim">(locked)</span>`, raw);
+      return startLesson(f.lesson.id);
+    }
+    if (lc === 'help' || lc === '?' || lc === 'man') {
+      return homeSay([
+        'commands:',
+        '  start       play the next lesson (or just press Enter)',
+        '  play 2.1    play lesson 2.1 (or click it in the tree)',
+        '  practice    review old questions and earn back 1 hp',
+        '  status      show your stats',
+        '  reset       wipe all progress',
+        '',
+        'xp: lesson 10, flawless +5, challenge 20. daily goal 30.',
+        'hp: wrong answers cost 1. refills every 30 min.',
+        'ranks: ' + RANKS.map((r) => `${r[1]}(${r[0]})`).join(' > '),
+      ].map(esc).join('\n'), raw);
+    }
+    if (lc === 'status' || lc === 'stats') return homeSay(esc(`xp ${S.xp} | streak ${S.streak}d | hp ${S.hearts}/${MAX_HEARTS} | rank ${rankOf(S.xp)} | ${doneCount()}/${FLAT.length} lessons`), raw);
+    if (lc === 'reset' || lc === 'r') { pendingReset = true; return homeSay('<span class="warnc">this wipes your xp, streak and lessons. type yes to confirm:</span>', raw); }
+    if (lc === 'clear') { homeLog = []; return renderHome(); }
+    if (lc === 'whoami') return homeSay(rankOf(S.xp) === 'r00t' ? 'root (you earned it)' : 'learner', raw);
+    if (lc === 'sudo') return homeSay('<span class="err">learner is not in the sudoers file. This incident will be reported.</span>', raw);
+    if (lc === 'ls') return homeSay(UNITS.map((u) => `<span class="t-dir">${unitDir(u)}_${slug(u.title)}</span>`).join('  '), raw);
+    if (lc === 'exit' || lc === 'logout') return homeSay('there is no escape. (you can just close the tab.)', raw);
+    if (lc === 'hack' || lc === 'hackertyper') return homeSay('<span class="ok">ACCESS GRANTED</span> ... just kidding. real hackers start with lesson 1.1', raw);
+    return homeSay(`<span class="err">${esc(cmd)}: command not found</span>. type help`, raw);
   }
 
   /* ---------- Terminal widget ---------- */
@@ -1792,7 +1868,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       this.sh = sh; this.onRun = onRun; this.hIdx = null; this.draft = '';
       this.el = document.createElement('div');
       this.el.className = 'term';
-      this.el.innerHTML = `<div class="term-bar"><i></i><i></i><i></i><span></span></div>
+      this.el.innerHTML = `<div class="term-bar"><span></span><span>bash</span></div>
         <div class="term-body"><div class="term-out"></div><label class="term-line"><span class="term-prompt"></span><input id="term-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Terminal command"></label></div>`;
       this.out = this.el.querySelector('.term-out');
       this.body = this.el.querySelector('.term-body');
@@ -1801,7 +1877,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       this.promptEl = this.el.querySelector('.term-prompt');
       this.body.addEventListener('mouseup', () => { if (!window.getSelection().toString()) this.input.focus(); });
       this.input.addEventListener('keydown', (e) => this.key(e));
-      this.print('<span class="t-dim">Welcome to ShellPath Linux. Type  help  to see every command.</span>');
+      this.print('<span class="t-dim">ShellPath Linux 6.8.0 tty1. Type  help  to list every command.</span>');
       this.update();
     }
     promptHTML() { return `<span class="p-user">${this.sh.user}@${this.sh.host}</span>:<span class="p-path">${esc(this.sh.tildePath(this.sh.cwd))}</span>$ `; }
@@ -1819,7 +1895,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     }
     key(e) {
       const h = this.sh.history;
-      if (e.key === 'Enter') { e.preventDefault(); const v = this.input.value; this.input.value = ''; this.hIdx = null; this.exec(v); }
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const v = this.input.value; this.input.value = ''; this.hIdx = null; this.exec(v); }
       else if (e.key === 'ArrowUp') {
         e.preventDefault(); if (!h.length) return;
         if (this.hIdx === null) { this.draft = this.input.value; this.hIdx = h.length; }
@@ -1838,19 +1914,19 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
         e.preventDefault(); this.print(this.promptHTML() + esc(this.input.value) + '^C'); this.input.value = ''; this.scroll();
       }
     }
-    focus() { setTimeout(() => this.input.focus({ preventScroll: true }), 30); }
+    focus() { if (!isTouch()) setTimeout(() => this.input.focus({ preventScroll: true }), 30); }
   }
 
   /* ---------- Lesson engine ---------- */
   let L = null;
 
   function startLesson(id) {
-    const { unit, lesson } = FLAT.find((f) => f.lesson.id === id);
+    const f = FLAT.find((x) => x.lesson.id === id);
     tick();
-    if (S.hearts <= 0 && !lesson.challenge) return renderNoHearts(null);
-    const steps = lesson.challenge ? [{ type: 'challenge' }] : lesson.steps.slice();
-    L = { unit, lesson, queue: steps, pos: 0, done: 0, answered: 0, mistakes: 0, startedAt: Date.now(), practice: false };
-    L.shell = new Shell(lesson.world(), HOME);
+    if (S.hearts <= 0 && !f.lesson.challenge) return renderNoHearts();
+    const steps = f.lesson.challenge ? [{ type: 'challenge' }] : f.lesson.steps.slice();
+    L = { unit: f.unit, lesson: f.lesson, num: f.num, queue: steps, pos: 0, answered: 0, mistakes: 0, startedAt: Date.now(), practice: false, rankBefore: rankOf(S.xp) };
+    L.shell = new Shell(f.lesson.world(), HOME);
     L.term = new Term(L.shell, onCommand);
     renderStep();
   }
@@ -1862,58 +1938,59 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 
   function startPractice() {
     const pool = shuffle(practicePool()).slice(0, 5);
-    L = { unit: UNITS[0], lesson: { id: 'practice', title: 'Practice' }, queue: pool, pos: 0, done: 0, answered: 0, mistakes: 0, startedAt: Date.now(), practice: true };
+    L = { unit: { color: 'u4' }, lesson: { id: 'practice', title: 'practice' }, num: '', queue: pool, pos: 0, answered: 0, mistakes: 0, startedAt: Date.now(), practice: true, rankBefore: rankOf(S.xp) };
     renderStep();
-  }
-
-  function heartsBadge() {
-    return L.practice || L.lesson.challenge ? '' : `<span class="lesson-hearts" aria-label="${S.hearts} hearts">${ICON.heart}${S.hearts}</span>`;
   }
 
   function renderStep() {
     const step = L.queue[L.pos];
-    L.step = step; L.state = 'idle'; L.usedAnswer = false; L.sel = null; L.hintLevel = 0; L.goalDone = new Set();
-    const pct = Math.round((L.pos / L.queue.length) * 100);
-    app.innerHTML = `<div class="lesson" style="--u:var(--${L.unit.color});--ud:var(--${L.unit.color}-deep)">
-      <div class="wrap lesson-top"><button class="x-btn" id="quit" aria-label="Quit lesson">${ICON.cross}</button>
-        <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%"></span></div>${heartsBadge()}</div>
-      <div class="stage"><div class="wrap"><div class="stage-in" id="stage"></div></div></div>
-      <div class="checkbar" id="bar"><div class="wrap"><div class="checkbar-in" id="bar-in"></div></div></div></div>`;
+    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null;
+    const title = L.practice ? '~/practice/review.sh' : `~/course/${unitDir(L.unit)}/${fileName(L.lesson)}`;
+    app.innerHTML = `<div class="lesson" style="--u:var(--${L.unit.color})">
+      <div class="lesson-top"><div class="wrap lesson-top-in">
+        <button class="key-btn" id="quit" aria-label="Quit lesson"><span class="kb">esc</span>quit</button>
+        <span class="title">${esc(title)}</span>
+        <span class="bar-ascii" role="progressbar" aria-valuemin="0" aria-valuemax="${L.queue.length}" aria-valuenow="${L.pos}">${asciiBar(L.pos, L.queue.length, 16)} ${L.pos}/${L.queue.length}</span>
+        ${L.practice || L.lesson.challenge ? '' : `<span id="lesson-hp">hp:${hpHTML()}</span>`}
+      </div></div>
+      <div class="stage"><div class="wrap stage-in" id="stage"></div></div>
+      <div class="checkbar" id="bar"><div class="wrap checkbar-in" id="bar-in"></div></div></div>`;
     document.getElementById('quit').onclick = confirmQuit;
     const st = document.getElementById('stage');
     ({ learn: drawLearn, quiz: drawQuiz, fill: drawFill, task: drawTask, challenge: drawChallenge })[step.type](st, step);
   }
 
   function confirmQuit() {
+    if (!L) return;
     if (L.pos === 0 && L.answered === 0) return renderHome();
+    L.state = 'quitting';
     const st = document.getElementById('stage');
-    st.innerHTML = `<p class="step-kind">Leaving?</p><h1>Quit this lesson?</h1><p>Your progress in this lesson will be lost.</p>
-      <div class="actions" style="justify-content:flex-start"><button class="btn" id="stay">Keep learning</button><button class="btn ghost" id="leave">Quit</button></div>`;
+    st.innerHTML = `<span class="kind">SIGINT</span><h1>quit this lesson? [y/N]</h1><p>progress in this lesson will be lost.</p>
+      <div class="actions"><button class="btn" id="stay">n: keep going</button><button class="btn bad" id="leave">y: quit</button></div>`;
     document.getElementById('bar').hidden = true;
-    document.getElementById('stay').onclick = () => { document.getElementById('bar').hidden = false; renderStep(); };
+    const stay = () => { document.getElementById('bar').hidden = false; renderStep(); };
+    document.getElementById('stay').onclick = stay;
     document.getElementById('leave').onclick = renderHome;
+    L.keys = (e) => { if (e.key === 'y') renderHome(); if (e.key === 'n' || e.key === 'Escape') stay(); };
+    document.getElementById('stay').focus();
   }
 
-  function bar(html, kind) {
+  function setBar(head, kind, msg, btn) {
     const b = document.getElementById('bar');
-    b.className = 'checkbar' + (kind ? ' ' + kind : '');
-    document.getElementById('bar-in').innerHTML = html;
+    b.className = 'checkbar' + (kind === 'ok' ? ' okbar' : kind === 'bad' ? ' badbar' : '');
+    const headHTML = kind === 'ok' ? `<span class="ok">[  OK  ]</span> <span class="ok">${head}</span>`
+      : kind === 'bad' ? `<span class="err">[FAILED]</span> <span class="err">${head}</span>`
+      : head ? `<span class="dim">${head}</span>` : '';
+    document.getElementById('bar-in').innerHTML = `<div class="verdict" role="status">${headHTML ? `<div class="head">${headHTML}</div>` : ''}${msg ? `<p>${msg}</p>` : ''}</div>
+      <button class="btn ${kind === 'bad' ? 'bad' : ''}" id="primary" ${btn.enabled ? '' : 'disabled'}>${btn.label} <span class="enter">⏎</span></button>`;
+    document.getElementById('primary').onclick = btn.fn;
   }
-  function primary(label, enabled, fn, cls) {
-    return { html: `<button class="btn ${cls || ''}" id="primary" ${enabled ? '' : 'disabled'}>${label}</button>`, fn };
-  }
-  function setBar(left, btn, kind) {
-    bar(`<div class="verdict">${left || ''}</div>${btn.html}`, kind);
-    const p = document.getElementById('primary'); if (p) p.onclick = btn.fn;
-  }
-  function verdict(ok, title, msg) {
-    return `<div class="badge">${ok ? ICON.check : ICON.cross}</div><div><h3>${title}</h3>${msg ? `<p>${msg}</p>` : ''}</div>`;
-  }
-  const PRAISE = ['Nice!', 'Correct!', 'Great job!', 'Spot on!', 'You got it!', 'Excellent!'];
+  const focusPrimary = () => { const p = document.getElementById('primary'); if (p) p.focus({ preventScroll: true }); };
+  const PRAISE = ['nice.', 'correct.', 'clean.', 'nailed it.', 'exit code 0.', 'l33t.', 'flawless.'];
   const praise = () => PRAISE[Math.floor(Math.random() * PRAISE.length)];
 
   function next() {
-    L.pos++; L.done++;
+    L.pos++;
     if (L.pos >= L.queue.length) return finish();
     renderStep();
   }
@@ -1921,91 +1998,102 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   function wrong(step) {
     L.mistakes++;
     if (!L.practice && !L.lesson.challenge) loseHeart();
-    // Try it again at the end of the lesson
-    L.queue.push(step);
-    const h = document.querySelector('.lesson-hearts'); if (h) h.innerHTML = ICON.heart + S.hearts;
+    L.queue.push(step); // try it again at the end
+    const h = document.getElementById('lesson-hp'); if (h) h.innerHTML = 'hp:' + hpHTML();
   }
-
   function afterWrongContinue() {
-    if (!L.practice && S.hearts <= 0) return renderNoHearts(L.lesson.id);
+    if (!L.practice && S.hearts <= 0) return renderNoHearts();
     next();
   }
 
   /* learn */
   function drawLearn(st, s) {
-    st.innerHTML = `<p class="step-kind">New idea</p><h1>${s.title}</h1><div class="prose">${s.body}</div>
-      ${s.example ? `<pre class="example">${esc(s.example)}</pre>` : ''}
+    st.innerHTML = `<span class="kind">NEW IDEA</span><h1>${s.title}</h1><div class="prose">${s.body}</div>
+      ${s.example ? `<div class="boxed"><span class="label">example</span><pre class="example">${esc(s.example)}</pre></div>` : ''}
       ${s.explainParts ? `<dl class="parts">${s.explainParts.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>` : ''}`;
-    setBar('', primary('Continue', true, next));
-    document.getElementById('primary').focus({ preventScroll: true });
+    st.querySelectorAll('.t-dir').forEach((x) => { x.className = 't-dir-demo'; });
+    setBar('read, then continue', '', '', { label: 'continue', enabled: true, fn: next });
+    focusPrimary();
   }
 
   /* quiz */
   function drawQuiz(st, s) {
     const order = s._order || (s._order = shuffle(s.choices.map((_, i) => i)));
-    st.innerHTML = `<p class="step-kind">Choose the answer</p><h1>${s.q}</h1>
-      <div class="choices" role="radiogroup">${order.map((ci, k) => `<button class="choice" role="radio" aria-checked="false" data-i="${ci}"><span class="key">${k + 1}</span><span>${esc(s.choices[ci])}</span></button>`).join('')}</div>`;
+    st.innerHTML = `<span class="kind">QUIZ</span><h1>${s.q}</h1>
+      <div class="choices" role="radiogroup">${order.map((ci, k) => `<button class="choice" role="radio" aria-checked="false" data-i="${ci}"><span class="key">[${k + 1}]</span><span>${esc(s.choices[ci])}</span></button>`).join('')}</div>`;
     const btns = [...st.querySelectorAll('.choice')];
     const check = () => {
       if (L.sel === null) return;
-      L.answered++;
+      L.answered++; L.state = 'checked';
       btns.forEach((b) => { b.disabled = true; });
       const ok = L.sel === s.answer;
       btns.find((b) => +b.dataset.i === s.answer).classList.add('right');
       if (!ok) { btns.find((b) => +b.dataset.i === L.sel).classList.add('wrong'); wrong(s); }
-      L.state = 'checked';
-      setBar(verdict(ok, ok ? praise() : 'Not quite', ok ? (s.explain || '') : `Correct answer: <b>${esc(s.choices[s.answer])}</b>${s.explain ? '. ' + s.explain : ''}`),
-        primary('Continue', true, ok ? next : afterWrongContinue, ok ? '' : 'bad'), ok ? 'ok' : 'bad');
-      document.getElementById('primary').focus({ preventScroll: true });
+      setBar(ok ? praise() : 'not quite. -1 hp', ok ? 'ok' : 'bad',
+        ok ? (s.explain || '') : `answer: <b>${esc(s.choices[s.answer])}</b>${s.explain ? '. ' + s.explain : ''}`,
+        { label: 'continue', enabled: true, fn: ok ? next : afterWrongContinue });
+      focusPrimary();
     };
     const pick = (b) => {
       if (L.state === 'checked') return;
       btns.forEach((x) => { x.classList.remove('sel'); x.setAttribute('aria-checked', 'false'); });
       b.classList.add('sel'); b.setAttribute('aria-checked', 'true'); L.sel = +b.dataset.i;
-      setBar('', primary('Check', true, check));
+      setBar('press enter to check', '', '', { label: 'check', enabled: true, fn: check });
     };
     btns.forEach((b) => b.addEventListener('click', () => pick(b)));
     L.keys = (e) => { const n = parseInt(e.key, 10); if (n >= 1 && n <= btns.length && L.state !== 'checked') pick(btns[n - 1]); };
-    setBar('', primary('Check', false, check));
+    setBar(`pick 1-${btns.length}`, '', '', { label: 'check', enabled: false, fn: check });
   }
 
   /* fill */
+  function diagnose(input, s) {
+    const first = input.trim().split(/\s+/)[0];
+    const want = s.answers[0].split(' ')[0];
+    if (!COMMANDS.includes(first)) return `<code>${esc(first)}</code> is not a Linux command. `;
+    if (first !== want) return `<code>${esc(first)}</code> is a real command, but not the one for this job. `;
+    return 'right command, but the rest is a little off. ';
+  }
   function drawFill(st, s) {
-    st.innerHTML = `<p class="step-kind">Type the command</p><h1>${s.q}</h1>
-      <label class="fill"><span class="p">learner@shellpath:~$</span><input id="fill-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Your command"></label>
-      <p class="t-dim" style="color:var(--muted);font-size:.9rem">This one is not run. Just type it and press <kbd>Enter</kbd>.</p>`;
+    st.innerHTML = `<span class="kind">TYPE THE COMMAND</span><h1>${s.q}</h1>
+      <label class="fill"><span class="ps1">${ps1()}</span><input id="fill-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Your command"></label>
+      <p class="note"># not executed. type it and press enter.</p><div id="fill-hint"></div>`;
     const inp = document.getElementById('fill-input');
+    const hintEl = document.getElementById('fill-hint');
+    if (s.hint) {
+      hintEl.innerHTML = '<button class="linkbtn" id="fh">show a hint</button>';
+      document.getElementById('fh').onclick = () => { hintEl.innerHTML = `<div class="hint"><span class="lbl">hint:</span> ${esc(s.hint)}</div>`; inp.focus(); };
+    }
     const check = () => {
-      if (!inp.value.trim()) return;
+      if (!inp.value.trim() || L.state === 'checked') return;
       L.answered++; inp.disabled = true; L.state = 'checked';
       const ok = s.answers.some((a) => normCmd(a) === normCmd(inp.value));
       if (!ok) wrong(s);
-      setBar(verdict(ok, ok ? praise() : 'Not quite', ok ? '' : `One correct answer: <code>${esc(s.answers[0])}</code>`),
-        primary('Continue', true, ok ? next : afterWrongContinue, ok ? '' : 'bad'), ok ? 'ok' : 'bad');
-      document.getElementById('primary').focus({ preventScroll: true });
+      setBar(ok ? praise() : 'not quite. -1 hp', ok ? 'ok' : 'bad',
+        ok ? '' : diagnose(inp.value, s) + `one correct answer: <code>${esc(s.answers[0])}</code>`,
+        { label: 'continue', enabled: true, fn: ok ? next : afterWrongContinue });
+      focusPrimary();
     };
     inp.addEventListener('input', () => { const p = document.getElementById('primary'); if (p) p.disabled = !inp.value.trim(); });
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); check(); } });
-    setBar('', primary('Check', false, check));
-    setTimeout(() => inp.focus({ preventScroll: true }), 30);
+    setBar('type your answer', '', '', { label: 'check', enabled: false, fn: check });
+    if (!isTouch()) setTimeout(() => inp.focus({ preventScroll: true }), 30);
   }
 
   /* task */
   function drawTask(st, s) {
-    st.innerHTML = `<p class="step-kind">Your turn</p><div class="goal"><h1 class="goal-text">${s.goal}</h1>
-      <div id="hint-area"></div></div><div id="term-slot"></div>`;
+    st.innerHTML = `<span class="kind">YOUR TURN</span><h1>${s.goal}</h1><div id="hint-area" class="block"></div><div id="term-slot"></div>`;
     document.getElementById('term-slot').appendChild(L.term.el);
     L.term.scroll(); L.term.focus();
     drawHintArea(s);
-    setBar('', primary('Continue', false, next));
+    setBar('run the command in the terminal', '', '', { label: 'continue', enabled: false, fn: next });
   }
-
   function drawHintArea(s) {
     const area = document.getElementById('hint-area'); if (!area) return;
     const lvl = L.hintLevel;
-    area.innerHTML = (lvl >= 1 ? `<div class="hint"><b>Hint:</b> ${esc(s.hint)}</div>` : '') +
-      (lvl >= 2 ? `<div class="hint"><b>Type:</b> <code>${esc(s.answer)}</code></div>` : '') +
-      `<div class="hint-row">${lvl === 0 ? '<button class="linkbtn" id="hint-btn">Show a hint</button>' : lvl === 1 ? '<button class="linkbtn" id="hint-btn">Show me the answer</button>' : ''}</div>`;
+    area.innerHTML = (L.nudge ? '<div class="hint"><span class="lbl">tip:</span> errors are normal. read the red text, it usually says what went wrong.</div>' : '') +
+      (lvl >= 1 ? `<div class="hint"><span class="lbl">hint:</span> ${esc(s.hint)}</div>` : '') +
+      (lvl >= 2 ? `<div class="hint"><span class="lbl">type:</span> <code>${esc(s.answer)}</code></div>` : '') +
+      (lvl < 2 ? `<div class="hint-row"><button class="linkbtn" id="hint-btn">${lvl === 0 ? 'show a hint' : 'show me the answer'}</button></div>` : '');
     const hb = document.getElementById('hint-btn');
     if (hb) hb.onclick = () => { L.hintLevel++; if (L.hintLevel === 2) L.usedAnswer = true; drawHintArea(s); L.term.focus(); };
   }
@@ -2018,41 +2106,35 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
       try { ok = !!s.check(ctx); } catch (e) { ok = false; }
       if (ok) {
         L.state = 'checked'; L.answered++;
-        if (L.usedAnswer) { L.mistakes++; L.usedAnswer = false; }
-        setBar(verdict(true, praise(), ''), primary('Continue', true, next), 'ok');
-        document.getElementById('primary').focus({ preventScroll: true });
-      } else if (ctx.code !== 0 && L.hintLevel === 0) {
-        const area = document.getElementById('hint-area');
-        if (area && !area.querySelector('.nudge')) area.insertAdjacentHTML('afterbegin', '<div class="hint nudge">Errors are normal. Read the red text, it usually says what went wrong.</div>');
-      }
-    } else if (s.type === 'challenge') {
-      checkGoals(ctx);
-    }
+        if (L.usedAnswer) L.mistakes++;
+        setBar(praise(), 'ok', '', { label: 'continue', enabled: true, fn: next });
+        focusPrimary();
+      } else if (ctx.code !== 0 && !L.nudge) { L.nudge = true; drawHintArea(s); }
+    } else if (s.type === 'challenge') checkGoals(ctx);
   }
 
   /* challenge */
   function drawChallenge(st) {
     const lesson = L.lesson;
-    st.innerHTML = `<p class="step-kind">Challenge</p><h1>${esc(lesson.title)}</h1><p class="story">${lesson.story}</p>
-      <ul class="goals" id="goals"></ul><div id="term-slot"></div><div id="ch-hints"></div>`;
+    st.innerHTML = `<span class="kind">CAPTURE THE FLAG</span><h1>${esc(lesson.title)}</h1><p class="story">${lesson.story}</p>
+      <ul class="goals" id="goals"></ul><div id="term-slot"></div><div id="ch-hints" class="block"></div>`;
     document.getElementById('term-slot').appendChild(L.term.el);
     drawGoals(); drawChallengeHints();
     L.term.focus();
-    setBar(`<p style="color:var(--muted)">${lesson.ordered ? 'Complete the goals in order.' : 'Complete the goals in any order.'}</p>`, primary('Continue', false, next));
+    setBar(lesson.ordered ? 'complete the goals in order' : 'complete the goals in any order', '', '', { label: 'continue', enabled: false, fn: next });
   }
   function drawGoals() {
-    const g = L.lesson.goals; let firstOpen = g.findIndex((_, i) => !L.goalDone.has(i));
+    const g = L.lesson.goals; const firstOpen = g.findIndex((_, i) => !L.goalDone.has(i));
     document.getElementById('goals').innerHTML = g.map((x, i) => {
       const ok = L.goalDone.has(i);
       const cls = ok ? 'ok' : L.lesson.ordered ? (i === firstOpen ? 'next' : 'wait') : '';
-      return `<li class="${cls}"><span class="tick">${ok ? ICON.check : ''}</span><span>${x.text}</span></li>`;
+      return `<li class="${cls}"><span class="tick">${ok ? '[x]' : cls === 'next' ? '[>]' : '[ ]'}</span><span>${x.text}</span></li>`;
     }).join('');
   }
   function drawChallengeHints() {
     const h = L.lesson.hints || []; const lvl = L.hintLevel;
-    const el = document.getElementById('ch-hints');
-    el.innerHTML = `<div class="goal">${h.slice(0, lvl).map((t) => `<div class="hint"><b>Hint:</b> ${esc(t)}</div>`).join('')}
-      ${lvl < h.length ? `<div class="hint-row"><button class="linkbtn" id="ch-hint">${lvl ? 'Another hint' : 'Stuck? Show a hint'}</button></div>` : ''}</div>`;
+    document.getElementById('ch-hints').innerHTML = h.slice(0, lvl).map((t) => `<div class="hint"><span class="lbl">hint:</span> ${esc(t)}</div>`).join('') +
+      (lvl < h.length ? `<div class="hint-row"><button class="linkbtn" id="ch-hint">${lvl ? 'another hint' : 'stuck? show a hint'}</button></div>` : '');
     const b = document.getElementById('ch-hint'); if (b) b.onclick = () => { L.hintLevel++; drawChallengeHints(); L.term.focus(); };
   }
   function checkGoals(ctx) {
@@ -2067,9 +2149,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     drawGoals();
     if (L.goalDone.size === g.length) {
       L.state = 'checked';
-      L.term.print('<span class="t-ok">✔ Challenge complete!</span>'); L.term.scroll();
-      setBar(verdict(true, 'Challenge complete!', 'You did all of that in a real-style shell.'), primary('Continue', true, next), 'ok');
-      document.getElementById('primary').focus({ preventScroll: true });
+      L.term.print('<span class="t-ok">FLAG CAPTURED. challenge complete.</span>'); L.term.scroll();
+      setBar('flag captured.', 'ok', 'every goal done in a real-style shell.', { label: 'continue', enabled: true, fn: next });
+      focusPrimary();
     }
   }
 
@@ -2078,12 +2160,12 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     const secs = Math.round((Date.now() - L.startedAt) / 1000);
     const graded = Math.max(1, L.answered);
     const acc = Math.max(0, Math.round(((graded - L.mistakes) / graded) * 100));
-    let xp;
+    let xp; let replay = false;
     if (L.practice) {
       xp = 5;
       if (S.hearts < MAX_HEARTS) { S.hearts++; save(); }
     } else {
-      const replay = !!S.done[L.lesson.id];
+      replay = !!S.done[L.lesson.id];
       xp = L.lesson.challenge ? 20 : 10;
       if (!L.lesson.challenge && L.mistakes === 0) xp += 5;
       if (replay) xp = Math.ceil(xp / 2);
@@ -2092,50 +2174,67 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
     const beforeGoal = S.dailyXp < DAILY_GOAL;
     earn(xp);
     const hitGoal = beforeGoal && S.dailyXp >= DAILY_GOAL;
-    const time = secs >= 60 ? Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0') : secs + 's';
-    const art = L.lesson.challenge
-      ? `learner@shellpath:~$ ./challenge\n[████████████] 100%\nStatus: CLEARED`
-      : L.practice ? `learner@shellpath:~$ practice\n+1 heart restored`
-      : `learner@shellpath:~$ lesson --finish\nLesson complete.\nexit code 0`;
+    const newRank = rankOf(S.xp); const rankUp = newRank !== L.rankBefore;
+    const time = secs >= 60 ? Math.floor(secs / 60) + 'm ' + String(secs % 60).padStart(2, '0') + 's' : secs + 's';
+    const what = L.practice ? 'practice session' : `lesson ${L.num} ${fileName(L.lesson)}`;
+    const word = L.practice ? 'OK' : L.lesson.challenge ? 'PWNED' : 'OK';
+    const rows = [
+      ['xp', `+${xp}${replay ? ' (replay)' : L.mistakes === 0 && !L.lesson.challenge && !L.practice ? ' (flawless bonus)' : ''}`],
+      ['accuracy', L.lesson.challenge ? 'n/a' : acc + '%'],
+      ['time', time],
+      ['streak', `${S.streak} day${S.streak === 1 ? '' : 's'}`],
+      ['rank', newRank + (rankUp ? '  <<< RANK UP' : '')],
+    ];
+    if (L.practice) rows.push(['hp', `${S.hearts}/${MAX_HEARTS} (+1 restored)`]);
+    const table = rows.map(([k, v]) => `${k.padEnd(10, '.')} ${esc(v)}`).join('\n').replace('&lt;&lt;&lt; RANK UP', '<span class="warnc">&lt;&lt;&lt; RANK UP</span>');
     app.innerHTML = `<div class="wrap center"><div class="result">
-      <pre class="result-art">${esc(art)}</pre>
-      <h1>${L.practice ? 'Practice done!' : L.lesson.challenge ? 'Challenge cleared!' : 'Lesson complete!'}</h1>
-      ${hitGoal ? '<p>You reached your daily goal. See you tomorrow!</p>' : S.streak > 0 ? `<p>${S.streak} day streak. Keep it going!</p>` : ''}
-      <div class="tiles">
-        <div class="tile" style="--c:var(--accent-deep)"><b>XP</b><span>+${xp}</span></div>
-        <div class="tile" style="--c:var(--go)"><b>Accuracy</b><span>${L.lesson.challenge ? '—' : acc + '%'}</span></div>
-        <div class="tile" style="--c:var(--u2)"><b>Time</b><span>${time}</span></div>
-      </div>
-      <button class="btn" id="primary">Continue</button></div></div>`;
-    const p = document.getElementById('primary'); p.onclick = renderHome; p.focus();
+      <div class="ps1">${ps1()}./${L.practice ? 'practice' : fileName(L.lesson)} --finish</div>
+      <pre class="big" aria-label="${word}">${esc(figlet(word))}</pre>
+      <pre><span class="ok">[  OK  ]</span> ${esc(what)} complete</pre>
+      ${hitGoal ? '<pre><span class="ok">[  OK  ]</span> daily goal reached. see you tomorrow.</pre>' : ''}
+      <pre>${table}</pre>
+      <div class="actions"><button class="btn" id="primary">continue <span class="enter">⏎</span></button></div></div></div>`;
     L = null;
+    const p = document.getElementById('primary'); p.onclick = renderHome; p.focus();
   }
 
-  function renderNoHearts(lessonId) {
+  function renderNoHearts() {
     const canPractice = practicePool().length >= 3;
-    app.innerHTML = topbar() + `<div class="wrap center"><div class="result">
-      <pre class="result-art" style="color:var(--term-err)">${esc('learner@shellpath:~$ hearts\n0 hearts left\nerror: out of lives')}</pre>
-      <h1>You ran out of hearts</h1>
-      <p>Hearts refill one every 30 minutes. The next one arrives in about ${nextHeartIn()}. You can also earn one by practising.</p>
-      <div class="actions">${canPractice ? '<button class="btn yellow" id="np-practice">Practise for a heart</button>' : ''}<button class="btn ghost" id="np-home">Back to the path</button></div>
+    app.innerHTML = statusBar() + `<div class="wrap center"><div class="result">
+      <div class="ps1">${ps1()}./lesson</div>
+      <pre class="bigbad" aria-label="Game over">${esc(figlet('GAME OVER'))}</pre>
+      <pre><span class="err">[FAILED]</span> out of hp</pre>
+      <p>hearts refill one every 30 minutes. next one in about ${nextHeartIn()}.${canPractice ? ' or practice old questions to earn one right now.' : ''}</p>
+      <div class="actions">${canPractice ? '<button class="btn" id="np-practice">practice for 1 hp</button>' : ''}<button class="btn bad" id="np-home">back to ~/course</button></div>
       </div></div>`;
     L = null;
-    const p = document.getElementById('np-practice'); if (p) p.onclick = startPractice;
+    const p = document.getElementById('np-practice'); if (p) { p.onclick = startPractice; p.focus(); }
     document.getElementById('np-home').onclick = renderHome;
   }
 
   /* ---------- Global keys ---------- */
   document.addEventListener('keydown', (e) => {
-    if (!L) return;
     const inInput = e.target.tagName === 'INPUT';
-    if (L.keys && L.step && L.step.type === 'quiz' && !inInput) L.keys(e);
+    if (!L) {
+      // home shortcuts when not typing
+      const hi = document.getElementById('home-input');
+      if (!hi || inInput || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'p') { e.preventDefault(); homeCommand('practice'); }
+      else if (e.key === '?') { e.preventDefault(); homeCommand('help'); }
+      else if (e.key === 'r') { e.preventDefault(); homeCommand('reset'); }
+      else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); homeCommand('start'); }
+      else if (e.key.length === 1 && /[a-z0-9./]/i.test(e.key)) hi.focus();
+      return;
+    }
+    if (e.key === 'Escape' && L.state !== 'quitting') { e.preventDefault(); return confirmQuit(); }
+    if (L.keys && !inInput) L.keys(e);
     if (e.key === 'Enter' && !inInput && e.target.tagName !== 'BUTTON') {
       const p = document.getElementById('primary');
       if (p && !p.disabled) { e.preventDefault(); p.click(); }
     }
   });
 
-  renderHome();
+  boot();
 })();
 
 </script>

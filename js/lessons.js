@@ -40,7 +40,7 @@
   ].join('\n') + '\n';
 
   const BASE_HOME = () => ({
-    'notes.txt': 'Things to remember:\n- The terminal is just another way to talk to the computer.\n- Every command is a tiny program.\n- Practise a little every day.\n',
+    'notes.txt': 'Things to remember:\n- The terminal is just another way to talk to the computer.\n- Every command is a tiny program.\n- Practice a little every day.\n',
     'todo.txt': 'water the plants\nlearn the ls command\nbuy coffee\ncall grandma\nfinish the Linux course\n',
     Documents: {
       'letter.txt': 'Dear future me,\n\nI hope you know your way around the terminal by now.\n\nLove,\nPast me\n',
@@ -148,7 +148,7 @@
             { type: 'task', goal: 'Ask the computer who you are. Type <code>whoami</code> and press <kbd>Enter</kbd>.', check: ran('whoami'), hint: 'Type the letters w h o a m i with no spaces, then press Enter.', answer: 'whoami' },
             { type: 'learn', title: 'Commands and arguments', body: '<p>Most commands take extra words called <b>arguments</b>. They tell the command what to work on.</p><p>In <code>echo hello there</code>, <code>echo</code> is the command and <code>hello</code> and <code>there</code> are arguments. <code>echo</code> simply prints its arguments back to you.</p>' },
             { type: 'task', goal: 'Make the computer say hello. Run <code>echo hello</code>.', check: ran('echo', (a) => a.join(' ').toLowerCase().includes('hello')), hint: 'Type echo, a space, then hello.', answer: 'echo hello' },
-            { type: 'fill', q: 'Type the command that prints the words <b>I love Linux</b>.', answers: ['echo I love Linux'] },
+            { type: 'fill', q: 'Use <code>echo</code> to print the words <b>I love Linux</b>. Type the whole command.', answers: ['echo I love Linux'], hint: 'echo, a space, then the words you want printed.' },
             { type: 'task', goal: 'The screen is getting busy. Run <code>clear</code> to wipe it. You can also press <kbd>Ctrl</kbd>+<kbd>L</kbd>.', check: ran('clear'), hint: 'Just type clear and press Enter.', answer: 'clear' },
           ],
         },
@@ -159,9 +159,9 @@
             { type: 'learn', title: 'pwd: print working directory', body: '<p>The directory you are in right now is your <b>working directory</b>. The <code>pwd</code> command prints it.</p>' },
             { type: 'task', goal: 'Find out where you are. Run <code>pwd</code>.', check: ran('pwd'), hint: 'Three letters: p w d.', answer: 'pwd' },
             { type: 'quiz', q: 'What did <code>pwd</code> print?', choices: ['/home/learner', '/', '/learner/home', 'learner@shellpath'], answer: 0, explain: '/home/learner is your home directory. The ~ in the prompt is short for it.' },
-            { type: 'learn', title: 'ls: list', body: '<p><code>ls</code> lists what is inside a directory. Directories show up in <span class="t-dir">blue</span> and ordinary files in white.</p>' },
+            { type: 'learn', title: 'ls: list', body: '<p><code>ls</code> lists what is inside a directory. Directories show up in <span class="t-dir">cyan</span> and ordinary files in plain text.</p>' },
             { type: 'task', goal: 'See what is in your home directory. Run <code>ls</code>.', check: ran('ls'), hint: 'Lowercase L, then s.', answer: 'ls' },
-            { type: 'quiz', q: 'Which of these in your home directory is a <b>directory</b>?', choices: ['notes.txt', 'Documents', 'todo.txt', 'whoami'], answer: 1, explain: 'Documents was shown in blue, which marks a directory.' },
+            { type: 'quiz', q: 'Which of these in your home directory is a <b>directory</b>?', choices: ['notes.txt', 'Documents', 'todo.txt', 'whoami'], answer: 1, explain: 'Documents was shown in cyan, which marks a directory.' },
             { type: 'task', goal: 'Peek inside a directory without going there. Run <code>ls Documents</code>.', check: ran('ls', argEnds('Documents')), hint: 'ls, a space, then the directory name. Capital D matters: Linux names are case-sensitive.', answer: 'ls Documents' },
           ],
         },
@@ -209,7 +209,7 @@
             { type: 'task', goal: 'Without moving, list the log files in <code>/var/log</code>.', check: ran('ls', argEnds('/var/log')), hint: 'Give ls the absolute path.', answer: 'ls /var/log' },
             { type: 'task', goal: 'Go to your Pictures directory with one command, from right here.', check: cwdIs(HOME + '/Pictures'), hint: 'Start the path with ~ or /home/learner.', answer: 'cd ~/Pictures' },
             { type: 'quiz', q: 'You are in <code>/home/learner/Pictures</code>. Which command takes you to <code>/home/learner/Documents</code>?', choices: ['cd ../Documents', 'cd Documents', 'cd /Documents', 'cd ..Documents'], answer: 0, explain: '.. goes up to /home/learner, then /Documents goes down into Documents.' },
-            { type: 'fill', q: 'Type a command that takes you to the <b>root</b> directory, the very top of the tree.', answers: ['cd /'] },
+            { type: 'fill', q: 'Type a command that takes you to the <b>root</b> directory, the very top of the tree.', answers: ['cd /'], hint: 'Use cd. The root directory is written as a single slash.' },
           ],
         },
         {
@@ -276,7 +276,7 @@
             { type: 'learn', title: 'Choose how many', body: '<p>Add <code>-n</code> and a number to choose how many lines you get.</p>', example: 'tail -n 3 /var/log/syslog' },
             { type: 'task', goal: 'Show only the <b>first 3</b> lines of <code>/var/log/syslog</code>.', check: ran('head', (a) => countIs(3)(a) && argEnds('syslog')(a)), hint: 'head -n 3 then the file.', answer: 'head -n 3 /var/log/syslog' },
             { type: 'quiz', q: 'Logs add new lines at the bottom. Which command shows the <b>most recent</b> entries?', choices: ['tail', 'head', 'pwd', 'ls -a'], answer: 0 },
-            { type: 'fill', q: 'Type the command that shows the last 2 lines of <code>todo.txt</code>.', answers: ['tail -n 2 todo.txt', 'tail -2 todo.txt', 'tail -n2 todo.txt'] },
+            { type: 'fill', q: 'Type the command that shows the last 2 lines of <code>todo.txt</code>.', answers: ['tail -n 2 todo.txt', 'tail -2 todo.txt', 'tail -n2 todo.txt'], hint: 'tail -n NUMBER FILE' },
           ],
         },
         {
@@ -339,7 +339,7 @@
             { type: 'task', goal: 'Read your shopping list.', check: ran('cat', argEnds('shopping.txt')), hint: 'cat shopping.txt', answer: 'cat shopping.txt' },
             { type: 'quiz', q: '<code>shopping.txt</code> contains milk and eggs. You run <code>echo bread &gt; shopping.txt</code>. What is in the file now?', choices: ['Only bread', 'milk, eggs and bread', 'milk and eggs', 'Nothing'], answer: 0, explain: 'A single > replaces the whole file.' },
             { type: 'task', goal: 'Any command\'s output can go to a file. Save a list of your home directory into <code>files.txt</code>.', check: fileHas(HOME + '/files.txt', 'notes.txt'), hint: 'ls > files.txt', answer: 'ls > files.txt' },
-            { type: 'fill', q: 'Type the command that adds the line <b>call mum</b> to the end of <code>todo.txt</code>.', answers: ['echo call mum >> todo.txt'] },
+            { type: 'fill', q: 'Type the command that adds the line <b>call mum</b> to the end of <code>todo.txt</code>.', answers: ['echo call mum >> todo.txt'], hint: 'echo the text, then two arrows (>>) and the file name.' },
           ],
         },
         {

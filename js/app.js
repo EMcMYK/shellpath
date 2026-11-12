@@ -1,25 +1,39 @@
-/* ShellPath game: path, lessons, XP, streaks and hearts. */
+/* ShellPath game: course tree, lessons, XP, streaks, hearts and ranks, all drawn as a terminal session. */
 (function () {
   'use strict';
-  const { Shell, stripMarks } = window.ShellPathOS;
+  const { Shell, stripMarks, COMMANDS } = window.ShellPathOS;
   const { UNITS, HOME } = window.ShellPathCourse;
 
   const STORE = 'shellpath-progress-v1';
   const MAX_HEARTS = 5;
   const REFILL_MS = 30 * 60 * 1000;
   const DAILY_GOAL = 30;
+  const RANKS = [[0, 'n00b'], [40, 'script_kiddie'], [120, 'h4x0r'], [240, '1337'], [360, 'r00t']];
   const app = document.getElementById('app');
 
-  /* ---------- Icons ---------- */
-  const ICON = {
-    flame: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c1 3.5 5 6 5 11a5 5 0 0 1-10 0c0-2.2 1-3.8 2.3-5 .2 1.6.9 2.7 2 3.2C10.6 8.3 11.3 5 12 2z"/></svg>',
-    heart: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.4C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.5 1.1 4.4 2.4.9-1.3 2.3-2.4 4.4-2.4 3.6 0 5.7 3.7 4.2 7.1C19.5 16.4 12 21 12 21z"/></svg>',
-    bolt: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.6L13.5 2z"/></svg>',
-    check: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
-    cross: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
-    lock: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V8a3 3 0 0 0-6 0v2z"/></svg>',
-    flag: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 2h2v20H5zM8 3h11l-2.5 4.5L19 12H8z"/></svg>',
+  /* ---------- Tiny figlet ("standard" font, unsmushed) ---------- */
+  const GLYPHS = {
+    S: ['  ____  ', ' / ___| ', ' \\___ \\ ', '  ___) |', ' |____/ '],
+    h: [' _     ', '| |__  ', "| '_ \\ ", '| | | |', '|_| |_|'],
+    e: ['      ', '  ___ ', ' / _ \\', '|  __/', ' \\___|'],
+    l: [' _ ', '| |', '| |', '| |', '|_|'],
+    P: [' ____  ', '|  _ \\ ', '| |_) |', '|  __/ ', '|_|    '],
+    a: ['       ', '  __ _ ', ' / _` |', '| (_| |', ' \\__,_|'],
+    t: [' _   ', '| |_ ', '| __|', '| |_ ', ' \\__|'],
+    O: ['  ___  ', ' / _ \\ ', '| | | |', '| |_| |', ' \\___/ '],
+    K: [' _  __', '| |/ /', "| ' / ", '| . \\ ', '|_|\\_\\'],
+    W: ['__        __', '\\ \\      / /', ' \\ \\ /\\ / / ', '  \\ V  V /  ', '   \\_/\\_/   '],
+    N: [' _   _ ', '| \\ | |', '|  \\| |', '| |\\  |', '|_| \\_|'],
+    E: [' _____ ', '| ____|', '|  _|  ', '| |___ ', '|_____|'],
+    D: [' ____  ', '|  _ \\ ', '| | | |', '| |_| |', '|____/ '],
+    G: ['  ____ ', ' / ___|', '| |  _ ', '| |_| |', ' \\____|'],
+    A: ['    _    ', '   / \\   ', '  / _ \\  ', ' / ___ \\ ', '/_/   \\_\\'],
+    M: [' __  __ ', '|  \\/  |', '| |\\/| |', '| |  | |', '|_|  |_|'],
+    V: ['__     __', '\\ \\   / /', ' \\ \\ / / ', '  \\ V /  ', '   \\_/   '],
+    R: [' ____  ', '|  _ \\ ', '| |_) |', '|  _ < ', '|_| \\_\\'],
+    ' ': ['   ', '   ', '   ', '   ', '   '],
   };
+  const figlet = (word) => [0, 1, 2, 3, 4].map((r) => word.split('').map((c) => GLYPHS[c][r]).join('').replace(/\s+$/, '')).join('\n');
 
   /* ---------- State ---------- */
   const dayKey = (d) => { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -31,13 +45,11 @@
   function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { /* ignore */ } }
 
   function tick() {
-    // refill hearts over time
     if (S.hearts < MAX_HEARTS) {
       const n = Math.floor((Date.now() - S.heartsAt) / REFILL_MS);
       if (n > 0) { S.hearts = Math.min(MAX_HEARTS, S.hearts + n); S.heartsAt += n * REFILL_MS; }
     }
     if (S.hearts >= MAX_HEARTS) S.heartsAt = Date.now();
-    // streak lapses after a missed day
     if (S.lastDay && dayDiff(S.lastDay, dayKey()) > 1) S.streak = 0;
     if (S.dailyDay !== dayKey()) { S.dailyXp = 0; S.dailyDay = dayKey(); }
   }
@@ -55,101 +67,205 @@
     save();
   }
   function loseHeart() { if (S.hearts >= MAX_HEARTS) S.heartsAt = Date.now(); S.hearts = Math.max(0, S.hearts - 1); save(); }
-  function nextHeartIn() { const ms = REFILL_MS - (Date.now() - S.heartsAt); const m = Math.max(0, Math.ceil(ms / 60000)); return m + ' min'; }
+  function nextHeartIn() { const ms = REFILL_MS - (Date.now() - S.heartsAt); return Math.max(1, Math.ceil(ms / 60000)) + ' min'; }
+  const rankOf = (xp) => { let r = RANKS[0]; for (const x of RANKS) if (xp >= x[0]) r = x; return r[1]; };
+  const nextRank = (xp) => RANKS.find((x) => x[0] > xp);
 
   /* ---------- Course helpers ---------- */
   const FLAT = [];
-  UNITS.forEach((u) => u.lessons.forEach((l) => FLAT.push({ unit: u, lesson: l })));
+  UNITS.forEach((u, ui) => u.lessons.forEach((l, li) => FLAT.push({ unit: u, lesson: l, num: `${ui + 1}.${li + 1}` })));
+  const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  const fileName = (l) => slug(l.title) + (l.challenge ? '.ctf' : '.sh');
+  const unitDir = (u) => `unit_${String(UNITS.indexOf(u) + 1).padStart(2, '0')}`;
   const isUnlocked = (id) => { const i = FLAT.findIndex((x) => x.lesson.id === id); return i === 0 || !!S.done[FLAT[i - 1].lesson.id]; };
   const currentId = () => { const x = FLAT.find((f) => !S.done[f.lesson.id]); return x ? x.lesson.id : null; };
+  const doneCount = () => FLAT.filter((f) => S.done[f.lesson.id]).length;
 
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const termHTML = (s) => esc(s).replace(/\x01d/g, '<span class="t-dir">').replace(/\x01x/g, '<span class="t-exe">').replace(/\x01m/g, '<span class="t-match">').replace(/\x02/g, '</span>');
   const normCmd = (s) => s.trim().replace(/["']/g, '').replace(/\s+/g, ' ').toLowerCase();
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const ps1 = (path) => `<span class="u">learner@shellpath</span>:<span class="h">${esc(path || '~')}</span>$ `;
+  const asciiBar = (n, total, width) => {
+    const f = total ? Math.round((n / total) * width) : 0;
+    return `[<span class="fill-c">${'#'.repeat(f)}</span><span class="dim">${'.'.repeat(width - f)}</span>]`;
+  };
+  const hpHTML = () => `<span class="hp" aria-label="${S.hearts} of ${MAX_HEARTS} hearts">${'♥'.repeat(S.hearts)}<span class="off">${'♥'.repeat(MAX_HEARTS - S.hearts)}</span></span>`;
+  const isTouch = () => window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 
-  /* ---------- Top bar ---------- */
-  function topbar() {
+  /* ---------- Status bar ---------- */
+  function statusBar() {
     tick();
-    return `<header class="topbar"><div class="wrap topbar-in">
-      <div class="brand"><span class="brand-mark">&gt;_</span><span class="brand-name">ShellPath</span></div>
-      <div class="stats">
-        <span class="stat streak ${S.streak ? '' : 'cold'}" title="Day streak">${ICON.flame}${S.streak}</span>
-        <span class="stat xp" title="Total XP">${ICON.bolt}${S.xp}</span>
-        <span class="stat hearts" title="Hearts${S.hearts < MAX_HEARTS ? ': next in ' + nextHeartIn() : ''}">${ICON.heart}${S.hearts}</span>
-      </div></div></header>`;
+    return `<header class="status"><div class="wrap status-in">
+      <span><span class="tab">[shellpath]</span> <span class="dim hide-sm">0:course*</span></span>
+      <span class="stats">
+        <span><span class="k">streak:</span>${S.streak}d</span>
+        <span><span class="k">xp:</span>${S.xp}</span>
+        <span><span class="k">hp:</span>${hpHTML()}</span>
+        <span class="hide-sm"><span class="k">rank:</span><span class="warnc">${rankOf(S.xp)}</span></span>
+      </span></div></header>`;
+  }
+
+  /* ---------- Boot sequence ---------- */
+  function boot() {
+    let skip = false;
+    try { skip = sessionStorage.getItem('shellpath-booted') === '1'; sessionStorage.setItem('shellpath-booted', '1'); } catch (e) { skip = true; }
+    if (skip || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return renderHome();
+    const lines = [
+      '<span class="glow">ShellPath BIOS v1.337</span>  (c) the penguin collective',
+      'Memory test: 640K ought to be enough for anybody ... ok',
+      '[  <span class="okt">OK</span>  ] Mounted /home/learner',
+      `[  <span class="okt">OK</span>  ] Started curriculum daemon (${FLAT.length} lessons, ${UNITS.length} units)`,
+      `[  <span class="okt">OK</span>  ] Restored progress: ${S.xp} xp, ${S.streak} day streak`,
+      '[  <span class="okt">OK</span>  ] Reached target: learning',
+      '',
+      'shellpath login: <span class="glow">learner</span>',
+    ];
+    app.innerHTML = '<div class="wrap boot" id="boot"></div>';
+    const el = document.getElementById('boot');
+    let i = 0; let done = false;
+    const finish = () => { if (done) return; done = true; clearInterval(t); removeEventListener('keydown', finish); removeEventListener('pointerdown', finish); renderHome(); };
+    const t = setInterval(() => { if (i < lines.length) { el.insertAdjacentHTML('beforeend', lines[i++] + '\n'); } else setTimeout(finish, 350); }, 110);
+    addEventListener('keydown', finish); addEventListener('pointerdown', finish);
   }
 
   /* ---------- Home ---------- */
-  const ZIG = [0, 48, 72, 48, 0, -48, -72, -48];
+  let homeLog = [];
+  let pendingReset = false;
 
   function renderHome() {
     L = null;
     const cur = currentId();
-    let zi = 0;
-    const units = UNITS.map((u, ui) => {
-      const nodes = u.lessons.map((l) => {
-        const done = !!S.done[l.id]; const open = isUnlocked(l.id); const isCur = l.id === cur;
-        const cls = ['node', l.challenge ? 'challenge' : '', done ? 'done' : open ? '' : 'locked', isCur ? 'current' : ''].join(' ');
-        const icon = done ? ICON.check : !open ? ICON.lock : l.challenge ? ICON.flag : '&gt;_';
-        const x = ZIG[zi++ % ZIG.length];
-        const label = `${l.challenge ? 'Challenge: ' : ''}${l.title}${done ? ' (completed)' : !open ? ' (locked)' : ''}`;
-        return `<li style="--x:${x}">
-          ${isCur ? `<span class="bubble">${S.done[FLAT[0].lesson.id] ? 'Next' : 'Start'}</span>` : ''}
-          <button class="${cls}" data-lesson="${l.id}" ${open ? '' : 'aria-disabled="true"'} aria-label="${esc(label)}">${icon}</button>
-          <span class="node-label">${esc(l.title)}</span></li>`;
-      }).join('');
-      return `<section class="unit" style="--u:var(--${u.color});--ud:var(--${u.color}-deep)">
-        <div class="unit-head"><p class="eyebrow">Unit ${ui + 1}</p><h2>${esc(u.title)}</h2><p>${esc(u.desc)}</p>
-          <div class="unit-cmds">${u.cmds.map((c) => `<span>${esc(c)}</span>`).join('')}</div></div>
-        <ol class="nodes">${nodes}</ol></section>`;
-    }).join('');
-
-    const goalPct = Math.min(100, Math.round((S.dailyXp / DAILY_GOAL) * 100));
     const today = new Date(); const days = new Set(S.days || []);
     const week = Array.from({ length: 7 }, (_, i) => {
       const d = new Date(today); d.setDate(today.getDate() - (6 - i));
-      return `<div class="d"><span class="dot ${days.has(dayKey(d)) ? 'on' : ''}"></span>${'SMTWTFS'[d.getDay()]}</div>`;
-    }).join('');
-    const doneCount = Object.keys(S.done).length;
-    const canPractice = practicePool().length >= 3;
+      return days.has(dayKey(d)) ? '<span class="ok">■</span>' : '<span class="dim">·</span>';
+    }).join(' ');
+    const weekLbl = Array.from({ length: 7 }, (_, i) => { const d = new Date(today); d.setDate(today.getDate() - (6 - i)); return 'SMTWTFS'[d.getDay()]; }).join(' ');
+    const nr = nextRank(S.xp);
 
-    app.innerHTML = topbar() + `<main class="wrap home">
-      <div class="path">${units}</div>
-      <aside class="side">
-        <div class="card"><h3>Daily goal</h3>
-          <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="${DAILY_GOAL}" aria-valuenow="${Math.min(S.dailyXp, DAILY_GOAL)}"><span style="width:${goalPct}%"></span></div>
-          <div class="meter-label"><span>${S.dailyXp} / ${DAILY_GOAL} XP today</span><span>${goalPct >= 100 ? 'Done!' : ''}</span></div>
-          <div class="week" aria-label="Days practised this week">${week}</div>
+    const tree = [`<div class="line glow">~/course/</div>`];
+    UNITS.forEach((u, ui) => {
+      const lastU = ui === UNITS.length - 1;
+      const dn = u.lessons.filter((l) => S.done[l.id]).length;
+      const uPre = lastU ? '└── ' : '├── ';
+      const cPre = lastU ? '    ' : '│   ';
+      tree.push(`<div class="line unit-line" style="--u:var(--${u.color})"><span class="pre">${uPre}</span>${unitDir(u)}_${slug(u.title)}/ <span class="count">[${dn}/${u.lessons.length}]${dn === u.lessons.length ? ' <span class="ok">pwned</span>' : ''}</span></div>`);
+      tree.push(`<div class="line unit-cmds"><span class="pre">${cPre}│   </span># ${esc(u.cmds.join(' '))}</div>`);
+      u.lessons.forEach((l, li) => {
+        const lastL = li === u.lessons.length - 1;
+        const done = !!S.done[l.id]; const open = isUnlocked(l.id); const isCur = l.id === cur;
+        const st = done ? '[x]' : isCur ? '[>]' : open ? '[ ]' : '[#]';
+        const cls = ['row', done ? 'done' : '', isCur ? 'current' : '', !open ? 'locked' : ''].join(' ');
+        const name = slug(l.title);
+        tree.push(`<div class="line" style="--u:var(--${u.color})"><span class="pre">${cPre}${lastL ? '└── ' : '├── '}</span><button class="${cls}" data-lesson="${l.id}" ${open ? '' : 'aria-disabled="true"'} aria-label="${esc(`Lesson ${ui + 1}.${li + 1}: ${l.title}${l.challenge ? ', challenge' : ''}${done ? ', completed' : !open ? ', locked' : ''}`)}"><span class="st">${st}</span> <span class="name">${name}</span><span class="ext ${l.challenge ? 'ctf' : ''}">${l.challenge ? '.ctf' : '.sh'}</span>${isCur ? ' <span class="here">&lt;- you are here</span>' : ''}</button></div>`);
+      });
+    });
+
+    app.innerHTML = statusBar() + `<main class="wrap session">
+      <section class="block">
+        <div class="ps1">${ps1()}cat /etc/motd</div>
+        <pre class="banner" aria-label="ShellPath">${esc(figlet('ShellPath'))}</pre>
+        <p class="tagline">learn linux one command at a time. <b>${doneCount()}/${FLAT.length}</b> lessons pwned.</p>
+      </section>
+      <section class="block">
+        <div class="ps1">${ps1()}./status</div>
+        <dl class="kv">
+          <dt>daily_goal</dt><dd><span class="bar-ascii" style="--u:var(--bright)">${asciiBar(Math.min(S.dailyXp, DAILY_GOAL), DAILY_GOAL, 20)}</span> ${S.dailyXp}/${DAILY_GOAL} xp${S.dailyXp >= DAILY_GOAL ? ' <span class="ok">done</span>' : ''}</dd>
+          <dt>streak</dt><dd>${S.streak} day${S.streak === 1 ? '' : 's'} &nbsp;${week} <span class="dim">(${weekLbl})</span></dd>
+          <dt>hp</dt><dd>${hpHTML()} ${S.hearts < MAX_HEARTS ? `<span class="dim">+1 in ${nextHeartIn()}</span>` : '<span class="dim">full</span>'}</dd>
+          <dt>rank</dt><dd><span class="warnc">${rankOf(S.xp)}</span> ${nr ? `<span class="dim">${nr[0] - S.xp} xp to ${nr[1]}</span>` : '<span class="ok">max rank. you are root.</span>'}</dd>
+        </dl>
+      </section>
+      <section class="block">
+        <div class="ps1">${ps1()}tree ~/course</div>
+        <p class="legend">[x] done  [&gt;] next  [ ] open  [#] locked   .ctf = challenge</p>
+        <nav class="tree" aria-label="Course">${tree.join('')}</nav>
+      </section>
+      <section class="block" id="home-log">${homeLog.join('')}</section>
+      <section class="block">
+        <label class="cmdline"><span class="ps1">${ps1()}</span><input id="home-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Type a command, for example start or help" placeholder="start"></label>
+        <div class="menu">
+          <button class="key-btn" data-cmd="start"><span class="kb">⏎</span>${cur ? 'start next lesson' : 'all done!'}</button>
+          <button class="key-btn" data-cmd="practice" ${practicePool().length >= 3 ? '' : 'disabled'}><span class="kb">p</span>practice</button>
+          <button class="key-btn" data-cmd="help"><span class="kb">?</span>help</button>
+          <button class="key-btn danger" data-cmd="reset"><span class="kb">r</span>reset</button>
         </div>
-        <div class="card"><h3>Practice</h3>
-          <p>${canPractice ? 'Review questions from lessons you have finished. Earns a heart back.' : 'Finish a couple of lessons to unlock practice.'}</p>
-          <button class="btn ghost" id="practice" ${canPractice ? '' : 'disabled'}>Practise</button>
-        </div>
-        <div class="card about"><h3>How it works</h3>
-          <p>Each lesson teaches a few commands, then you type them into a safe pretend terminal. Nothing you do here can harm your computer.</p>
-          <p>Wrong answers cost a heart. Hearts come back every 30 minutes, or earn one by practising.</p>
-          <p>${doneCount} of ${FLAT.length} lessons completed.</p>
-          <button class="linkbtn" id="reset">Reset my progress</button>
-        </div>
-      </aside></main>`;
+      </section>
+    </main>`;
 
     app.querySelectorAll('[data-lesson]').forEach((b) => b.addEventListener('click', () => {
-      if (!isUnlocked(b.dataset.lesson)) return;
-      startLesson(b.dataset.lesson);
+      if (isUnlocked(b.dataset.lesson)) startLesson(b.dataset.lesson);
+      else homeSay(`<span class="err">bash: ./${esc(fileName(FLAT.find((f) => f.lesson.id === b.dataset.lesson).lesson))}: Permission denied</span> <span class="dim">(finish the lessons before it first)</span>`, `./${fileName(FLAT.find((f) => f.lesson.id === b.dataset.lesson).lesson)}`);
     }));
-    const pb = document.getElementById('practice'); if (pb) pb.onclick = startPractice;
-    document.getElementById('reset').onclick = confirmReset;
-    const curBtn = app.querySelector('.node.current');
-    if (curBtn && !renderHome.scrolled) { renderHome.scrolled = true; curBtn.scrollIntoView({ block: 'center' }); }
+    app.querySelectorAll('[data-cmd]').forEach((b) => b.addEventListener('click', () => homeCommand(b.dataset.cmd)));
+    const inp = document.getElementById('home-input');
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); const v = inp.value; inp.value = ''; homeCommand(v.trim() || 'start'); }
+    });
+    if (!renderHome.scrolled) {
+      renderHome.scrolled = true;
+      const c = app.querySelector('.row.current');
+      if (c && doneCount() > 0) c.scrollIntoView({ block: 'center' });
+    }
   }
 
-  function confirmReset() {
-    const card = document.getElementById('reset').parentElement;
-    card.innerHTML = `<h3>Reset progress?</h3><p>This clears your XP, streak and completed lessons. It cannot be undone.</p>
-      <div class="actions"><button class="btn bad" id="reset-yes">Reset</button><button class="btn ghost" id="reset-no">Keep</button></div>`;
-    document.getElementById('reset-yes').onclick = () => { S = fresh(); save(); renderHome(); };
-    document.getElementById('reset-no').onclick = renderHome;
+  function homeSay(html, cmd) {
+    homeLog.push(`<div class="ps1">${ps1()}${esc(cmd)}</div><pre class="out">${html}</pre>`);
+    homeLog = homeLog.slice(-6);
+    const log = document.getElementById('home-log');
+    if (log) { log.innerHTML = homeLog.join(''); }
+    const inp = document.getElementById('home-input');
+    if (inp) { inp.scrollIntoView({ block: 'nearest' }); if (!isTouch()) inp.focus({ preventScroll: true }); }
+  }
+
+  function homeCommand(raw) {
+    const [cmd, ...args] = raw.trim().split(/\s+/);
+    const lc = (cmd || '').toLowerCase();
+    if (pendingReset) {
+      pendingReset = false;
+      if (lc === 'yes' || lc === 'y') { S = fresh(); save(); homeLog = []; homeLog.push(`<pre class="out"><span class="warnc">progress wiped. fresh start.</span></pre>`); return renderHome(); }
+      return homeSay('reset cancelled.', raw);
+    }
+    if (lc === 'start' || lc === 'next' || lc === 'continue') {
+      const c = currentId();
+      if (!c) return homeSay('<span class="ok">every lesson pwned. replay any lesson from the tree, or practice.</span>', raw);
+      return startLesson(c);
+    }
+    if (lc === 'practice' || lc === 'p') {
+      if (practicePool().length < 3) return homeSay('practice: finish a couple of lessons first.', raw);
+      return startPractice();
+    }
+    if (lc === 'play' || /^\.\//.test(cmd) || /^\d+\.\d+$/.test(cmd)) {
+      const key = lc === 'play' ? args[0] || '' : cmd;
+      const f = FLAT.find((x) => x.num === key || './' + fileName(x.lesson) === key || fileName(x.lesson) === key || slug(x.lesson.title) === key);
+      if (!f) return homeSay(`<span class="err">play: no lesson called '${esc(key)}'</span>. try a number like 1.2`, raw);
+      if (!isUnlocked(f.lesson.id)) return homeSay(`<span class="err">bash: ./${esc(fileName(f.lesson))}: Permission denied</span> <span class="dim">(locked)</span>`, raw);
+      return startLesson(f.lesson.id);
+    }
+    if (lc === 'help' || lc === '?' || lc === 'man') {
+      return homeSay([
+        'commands:',
+        '  start       play the next lesson (or just press Enter)',
+        '  play 2.1    play lesson 2.1 (or click it in the tree)',
+        '  practice    review old questions and earn back 1 hp',
+        '  status      show your stats',
+        '  reset       wipe all progress',
+        '',
+        'xp: lesson 10, flawless +5, challenge 20. daily goal 30.',
+        'hp: wrong answers cost 1. refills every 30 min.',
+        'ranks: ' + RANKS.map((r) => `${r[1]}(${r[0]})`).join(' > '),
+      ].map(esc).join('\n'), raw);
+    }
+    if (lc === 'status' || lc === 'stats') return homeSay(esc(`xp ${S.xp} | streak ${S.streak}d | hp ${S.hearts}/${MAX_HEARTS} | rank ${rankOf(S.xp)} | ${doneCount()}/${FLAT.length} lessons`), raw);
+    if (lc === 'reset' || lc === 'r') { pendingReset = true; return homeSay('<span class="warnc">this wipes your xp, streak and lessons. type yes to confirm:</span>', raw); }
+    if (lc === 'clear') { homeLog = []; return renderHome(); }
+    if (lc === 'whoami') return homeSay(rankOf(S.xp) === 'r00t' ? 'root (you earned it)' : 'learner', raw);
+    if (lc === 'sudo') return homeSay('<span class="err">learner is not in the sudoers file. This incident will be reported.</span>', raw);
+    if (lc === 'ls') return homeSay(UNITS.map((u) => `<span class="t-dir">${unitDir(u)}_${slug(u.title)}</span>`).join('  '), raw);
+    if (lc === 'exit' || lc === 'logout') return homeSay('there is no escape. (you can just close the tab.)', raw);
+    if (lc === 'hack' || lc === 'hackertyper') return homeSay('<span class="ok">ACCESS GRANTED</span> ... just kidding. real hackers start with lesson 1.1', raw);
+    return homeSay(`<span class="err">${esc(cmd)}: command not found</span>. type help`, raw);
   }
 
   /* ---------- Terminal widget ---------- */
@@ -158,7 +274,7 @@
       this.sh = sh; this.onRun = onRun; this.hIdx = null; this.draft = '';
       this.el = document.createElement('div');
       this.el.className = 'term';
-      this.el.innerHTML = `<div class="term-bar"><i></i><i></i><i></i><span></span></div>
+      this.el.innerHTML = `<div class="term-bar"><span></span><span>bash</span></div>
         <div class="term-body"><div class="term-out"></div><label class="term-line"><span class="term-prompt"></span><input id="term-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Terminal command"></label></div>`;
       this.out = this.el.querySelector('.term-out');
       this.body = this.el.querySelector('.term-body');
@@ -167,7 +283,7 @@
       this.promptEl = this.el.querySelector('.term-prompt');
       this.body.addEventListener('mouseup', () => { if (!window.getSelection().toString()) this.input.focus(); });
       this.input.addEventListener('keydown', (e) => this.key(e));
-      this.print('<span class="t-dim">Welcome to ShellPath Linux. Type  help  to see every command.</span>');
+      this.print('<span class="t-dim">ShellPath Linux 6.8.0 tty1. Type  help  to list every command.</span>');
       this.update();
     }
     promptHTML() { return `<span class="p-user">${this.sh.user}@${this.sh.host}</span>:<span class="p-path">${esc(this.sh.tildePath(this.sh.cwd))}</span>$ `; }
@@ -185,7 +301,7 @@
     }
     key(e) {
       const h = this.sh.history;
-      if (e.key === 'Enter') { e.preventDefault(); const v = this.input.value; this.input.value = ''; this.hIdx = null; this.exec(v); }
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const v = this.input.value; this.input.value = ''; this.hIdx = null; this.exec(v); }
       else if (e.key === 'ArrowUp') {
         e.preventDefault(); if (!h.length) return;
         if (this.hIdx === null) { this.draft = this.input.value; this.hIdx = h.length; }
@@ -204,19 +320,19 @@
         e.preventDefault(); this.print(this.promptHTML() + esc(this.input.value) + '^C'); this.input.value = ''; this.scroll();
       }
     }
-    focus() { setTimeout(() => this.input.focus({ preventScroll: true }), 30); }
+    focus() { if (!isTouch()) setTimeout(() => this.input.focus({ preventScroll: true }), 30); }
   }
 
   /* ---------- Lesson engine ---------- */
   let L = null;
 
   function startLesson(id) {
-    const { unit, lesson } = FLAT.find((f) => f.lesson.id === id);
+    const f = FLAT.find((x) => x.lesson.id === id);
     tick();
-    if (S.hearts <= 0 && !lesson.challenge) return renderNoHearts(null);
-    const steps = lesson.challenge ? [{ type: 'challenge' }] : lesson.steps.slice();
-    L = { unit, lesson, queue: steps, pos: 0, done: 0, answered: 0, mistakes: 0, startedAt: Date.now(), practice: false };
-    L.shell = new Shell(lesson.world(), HOME);
+    if (S.hearts <= 0 && !f.lesson.challenge) return renderNoHearts();
+    const steps = f.lesson.challenge ? [{ type: 'challenge' }] : f.lesson.steps.slice();
+    L = { unit: f.unit, lesson: f.lesson, num: f.num, queue: steps, pos: 0, answered: 0, mistakes: 0, startedAt: Date.now(), practice: false, rankBefore: rankOf(S.xp) };
+    L.shell = new Shell(f.lesson.world(), HOME);
     L.term = new Term(L.shell, onCommand);
     renderStep();
   }
@@ -228,58 +344,59 @@
 
   function startPractice() {
     const pool = shuffle(practicePool()).slice(0, 5);
-    L = { unit: UNITS[0], lesson: { id: 'practice', title: 'Practice' }, queue: pool, pos: 0, done: 0, answered: 0, mistakes: 0, startedAt: Date.now(), practice: true };
+    L = { unit: { color: 'u4' }, lesson: { id: 'practice', title: 'practice' }, num: '', queue: pool, pos: 0, answered: 0, mistakes: 0, startedAt: Date.now(), practice: true, rankBefore: rankOf(S.xp) };
     renderStep();
-  }
-
-  function heartsBadge() {
-    return L.practice || L.lesson.challenge ? '' : `<span class="lesson-hearts" aria-label="${S.hearts} hearts">${ICON.heart}${S.hearts}</span>`;
   }
 
   function renderStep() {
     const step = L.queue[L.pos];
-    L.step = step; L.state = 'idle'; L.usedAnswer = false; L.sel = null; L.hintLevel = 0; L.goalDone = new Set();
-    const pct = Math.round((L.pos / L.queue.length) * 100);
-    app.innerHTML = `<div class="lesson" style="--u:var(--${L.unit.color});--ud:var(--${L.unit.color}-deep)">
-      <div class="wrap lesson-top"><button class="x-btn" id="quit" aria-label="Quit lesson">${ICON.cross}</button>
-        <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span style="width:${pct}%"></span></div>${heartsBadge()}</div>
-      <div class="stage"><div class="wrap"><div class="stage-in" id="stage"></div></div></div>
-      <div class="checkbar" id="bar"><div class="wrap"><div class="checkbar-in" id="bar-in"></div></div></div></div>`;
+    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null;
+    const title = L.practice ? '~/practice/review.sh' : `~/course/${unitDir(L.unit)}/${fileName(L.lesson)}`;
+    app.innerHTML = `<div class="lesson" style="--u:var(--${L.unit.color})">
+      <div class="lesson-top"><div class="wrap lesson-top-in">
+        <button class="key-btn" id="quit" aria-label="Quit lesson"><span class="kb">esc</span>quit</button>
+        <span class="title">${esc(title)}</span>
+        <span class="bar-ascii" role="progressbar" aria-valuemin="0" aria-valuemax="${L.queue.length}" aria-valuenow="${L.pos}">${asciiBar(L.pos, L.queue.length, 16)} ${L.pos}/${L.queue.length}</span>
+        ${L.practice || L.lesson.challenge ? '' : `<span id="lesson-hp">hp:${hpHTML()}</span>`}
+      </div></div>
+      <div class="stage"><div class="wrap stage-in" id="stage"></div></div>
+      <div class="checkbar" id="bar"><div class="wrap checkbar-in" id="bar-in"></div></div></div>`;
     document.getElementById('quit').onclick = confirmQuit;
     const st = document.getElementById('stage');
     ({ learn: drawLearn, quiz: drawQuiz, fill: drawFill, task: drawTask, challenge: drawChallenge })[step.type](st, step);
   }
 
   function confirmQuit() {
+    if (!L) return;
     if (L.pos === 0 && L.answered === 0) return renderHome();
+    L.state = 'quitting';
     const st = document.getElementById('stage');
-    st.innerHTML = `<p class="step-kind">Leaving?</p><h1>Quit this lesson?</h1><p>Your progress in this lesson will be lost.</p>
-      <div class="actions" style="justify-content:flex-start"><button class="btn" id="stay">Keep learning</button><button class="btn ghost" id="leave">Quit</button></div>`;
+    st.innerHTML = `<span class="kind">SIGINT</span><h1>quit this lesson? [y/N]</h1><p>progress in this lesson will be lost.</p>
+      <div class="actions"><button class="btn" id="stay">n: keep going</button><button class="btn bad" id="leave">y: quit</button></div>`;
     document.getElementById('bar').hidden = true;
-    document.getElementById('stay').onclick = () => { document.getElementById('bar').hidden = false; renderStep(); };
+    const stay = () => { document.getElementById('bar').hidden = false; renderStep(); };
+    document.getElementById('stay').onclick = stay;
     document.getElementById('leave').onclick = renderHome;
+    L.keys = (e) => { if (e.key === 'y') renderHome(); if (e.key === 'n' || e.key === 'Escape') stay(); };
+    document.getElementById('stay').focus();
   }
 
-  function bar(html, kind) {
+  function setBar(head, kind, msg, btn) {
     const b = document.getElementById('bar');
-    b.className = 'checkbar' + (kind ? ' ' + kind : '');
-    document.getElementById('bar-in').innerHTML = html;
+    b.className = 'checkbar' + (kind === 'ok' ? ' okbar' : kind === 'bad' ? ' badbar' : '');
+    const headHTML = kind === 'ok' ? `<span class="ok">[  OK  ]</span> <span class="ok">${head}</span>`
+      : kind === 'bad' ? `<span class="err">[FAILED]</span> <span class="err">${head}</span>`
+      : head ? `<span class="dim">${head}</span>` : '';
+    document.getElementById('bar-in').innerHTML = `<div class="verdict" role="status">${headHTML ? `<div class="head">${headHTML}</div>` : ''}${msg ? `<p>${msg}</p>` : ''}</div>
+      <button class="btn ${kind === 'bad' ? 'bad' : ''}" id="primary" ${btn.enabled ? '' : 'disabled'}>${btn.label} <span class="enter">⏎</span></button>`;
+    document.getElementById('primary').onclick = btn.fn;
   }
-  function primary(label, enabled, fn, cls) {
-    return { html: `<button class="btn ${cls || ''}" id="primary" ${enabled ? '' : 'disabled'}>${label}</button>`, fn };
-  }
-  function setBar(left, btn, kind) {
-    bar(`<div class="verdict">${left || ''}</div>${btn.html}`, kind);
-    const p = document.getElementById('primary'); if (p) p.onclick = btn.fn;
-  }
-  function verdict(ok, title, msg) {
-    return `<div class="badge">${ok ? ICON.check : ICON.cross}</div><div><h3>${title}</h3>${msg ? `<p>${msg}</p>` : ''}</div>`;
-  }
-  const PRAISE = ['Nice!', 'Correct!', 'Great job!', 'Spot on!', 'You got it!', 'Excellent!'];
+  const focusPrimary = () => { const p = document.getElementById('primary'); if (p) p.focus({ preventScroll: true }); };
+  const PRAISE = ['nice.', 'correct.', 'clean.', 'nailed it.', 'exit code 0.', 'l33t.', 'flawless.'];
   const praise = () => PRAISE[Math.floor(Math.random() * PRAISE.length)];
 
   function next() {
-    L.pos++; L.done++;
+    L.pos++;
     if (L.pos >= L.queue.length) return finish();
     renderStep();
   }
@@ -287,91 +404,102 @@
   function wrong(step) {
     L.mistakes++;
     if (!L.practice && !L.lesson.challenge) loseHeart();
-    // Try it again at the end of the lesson
-    L.queue.push(step);
-    const h = document.querySelector('.lesson-hearts'); if (h) h.innerHTML = ICON.heart + S.hearts;
+    L.queue.push(step); // try it again at the end
+    const h = document.getElementById('lesson-hp'); if (h) h.innerHTML = 'hp:' + hpHTML();
   }
-
   function afterWrongContinue() {
-    if (!L.practice && S.hearts <= 0) return renderNoHearts(L.lesson.id);
+    if (!L.practice && S.hearts <= 0) return renderNoHearts();
     next();
   }
 
   /* learn */
   function drawLearn(st, s) {
-    st.innerHTML = `<p class="step-kind">New idea</p><h1>${s.title}</h1><div class="prose">${s.body}</div>
-      ${s.example ? `<pre class="example">${esc(s.example)}</pre>` : ''}
+    st.innerHTML = `<span class="kind">NEW IDEA</span><h1>${s.title}</h1><div class="prose">${s.body}</div>
+      ${s.example ? `<div class="boxed"><span class="label">example</span><pre class="example">${esc(s.example)}</pre></div>` : ''}
       ${s.explainParts ? `<dl class="parts">${s.explainParts.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>` : ''}`;
-    setBar('', primary('Continue', true, next));
-    document.getElementById('primary').focus({ preventScroll: true });
+    st.querySelectorAll('.t-dir').forEach((x) => { x.className = 't-dir-demo'; });
+    setBar('read, then continue', '', '', { label: 'continue', enabled: true, fn: next });
+    focusPrimary();
   }
 
   /* quiz */
   function drawQuiz(st, s) {
     const order = s._order || (s._order = shuffle(s.choices.map((_, i) => i)));
-    st.innerHTML = `<p class="step-kind">Choose the answer</p><h1>${s.q}</h1>
-      <div class="choices" role="radiogroup">${order.map((ci, k) => `<button class="choice" role="radio" aria-checked="false" data-i="${ci}"><span class="key">${k + 1}</span><span>${esc(s.choices[ci])}</span></button>`).join('')}</div>`;
+    st.innerHTML = `<span class="kind">QUIZ</span><h1>${s.q}</h1>
+      <div class="choices" role="radiogroup">${order.map((ci, k) => `<button class="choice" role="radio" aria-checked="false" data-i="${ci}"><span class="key">[${k + 1}]</span><span>${esc(s.choices[ci])}</span></button>`).join('')}</div>`;
     const btns = [...st.querySelectorAll('.choice')];
     const check = () => {
       if (L.sel === null) return;
-      L.answered++;
+      L.answered++; L.state = 'checked';
       btns.forEach((b) => { b.disabled = true; });
       const ok = L.sel === s.answer;
       btns.find((b) => +b.dataset.i === s.answer).classList.add('right');
       if (!ok) { btns.find((b) => +b.dataset.i === L.sel).classList.add('wrong'); wrong(s); }
-      L.state = 'checked';
-      setBar(verdict(ok, ok ? praise() : 'Not quite', ok ? (s.explain || '') : `Correct answer: <b>${esc(s.choices[s.answer])}</b>${s.explain ? '. ' + s.explain : ''}`),
-        primary('Continue', true, ok ? next : afterWrongContinue, ok ? '' : 'bad'), ok ? 'ok' : 'bad');
-      document.getElementById('primary').focus({ preventScroll: true });
+      setBar(ok ? praise() : 'not quite. -1 hp', ok ? 'ok' : 'bad',
+        ok ? (s.explain || '') : `answer: <b>${esc(s.choices[s.answer])}</b>${s.explain ? '. ' + s.explain : ''}`,
+        { label: 'continue', enabled: true, fn: ok ? next : afterWrongContinue });
+      focusPrimary();
     };
     const pick = (b) => {
       if (L.state === 'checked') return;
       btns.forEach((x) => { x.classList.remove('sel'); x.setAttribute('aria-checked', 'false'); });
       b.classList.add('sel'); b.setAttribute('aria-checked', 'true'); L.sel = +b.dataset.i;
-      setBar('', primary('Check', true, check));
+      setBar('press enter to check', '', '', { label: 'check', enabled: true, fn: check });
     };
     btns.forEach((b) => b.addEventListener('click', () => pick(b)));
     L.keys = (e) => { const n = parseInt(e.key, 10); if (n >= 1 && n <= btns.length && L.state !== 'checked') pick(btns[n - 1]); };
-    setBar('', primary('Check', false, check));
+    setBar(`pick 1-${btns.length}`, '', '', { label: 'check', enabled: false, fn: check });
   }
 
   /* fill */
+  function diagnose(input, s) {
+    const first = input.trim().split(/\s+/)[0];
+    const want = s.answers[0].split(' ')[0];
+    if (!COMMANDS.includes(first)) return `<code>${esc(first)}</code> is not a Linux command. `;
+    if (first !== want) return `<code>${esc(first)}</code> is a real command, but not the one for this job. `;
+    return 'right command, but the rest is a little off. ';
+  }
   function drawFill(st, s) {
-    st.innerHTML = `<p class="step-kind">Type the command</p><h1>${s.q}</h1>
-      <label class="fill"><span class="p">learner@shellpath:~$</span><input id="fill-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Your command"></label>
-      <p class="t-dim" style="color:var(--muted);font-size:.9rem">This one is not run. Just type it and press <kbd>Enter</kbd>.</p>`;
+    st.innerHTML = `<span class="kind">TYPE THE COMMAND</span><h1>${s.q}</h1>
+      <label class="fill"><span class="ps1">${ps1()}</span><input id="fill-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Your command"></label>
+      <p class="note"># not executed. type it and press enter.</p><div id="fill-hint"></div>`;
     const inp = document.getElementById('fill-input');
+    const hintEl = document.getElementById('fill-hint');
+    if (s.hint) {
+      hintEl.innerHTML = '<button class="linkbtn" id="fh">show a hint</button>';
+      document.getElementById('fh').onclick = () => { hintEl.innerHTML = `<div class="hint"><span class="lbl">hint:</span> ${esc(s.hint)}</div>`; inp.focus(); };
+    }
     const check = () => {
-      if (!inp.value.trim()) return;
+      if (!inp.value.trim() || L.state === 'checked') return;
       L.answered++; inp.disabled = true; L.state = 'checked';
       const ok = s.answers.some((a) => normCmd(a) === normCmd(inp.value));
       if (!ok) wrong(s);
-      setBar(verdict(ok, ok ? praise() : 'Not quite', ok ? '' : `One correct answer: <code>${esc(s.answers[0])}</code>`),
-        primary('Continue', true, ok ? next : afterWrongContinue, ok ? '' : 'bad'), ok ? 'ok' : 'bad');
-      document.getElementById('primary').focus({ preventScroll: true });
+      setBar(ok ? praise() : 'not quite. -1 hp', ok ? 'ok' : 'bad',
+        ok ? '' : diagnose(inp.value, s) + `one correct answer: <code>${esc(s.answers[0])}</code>`,
+        { label: 'continue', enabled: true, fn: ok ? next : afterWrongContinue });
+      focusPrimary();
     };
     inp.addEventListener('input', () => { const p = document.getElementById('primary'); if (p) p.disabled = !inp.value.trim(); });
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); check(); } });
-    setBar('', primary('Check', false, check));
-    setTimeout(() => inp.focus({ preventScroll: true }), 30);
+    setBar('type your answer', '', '', { label: 'check', enabled: false, fn: check });
+    if (!isTouch()) setTimeout(() => inp.focus({ preventScroll: true }), 30);
   }
 
   /* task */
   function drawTask(st, s) {
-    st.innerHTML = `<p class="step-kind">Your turn</p><div class="goal"><h1 class="goal-text">${s.goal}</h1>
-      <div id="hint-area"></div></div><div id="term-slot"></div>`;
+    st.innerHTML = `<span class="kind">YOUR TURN</span><h1>${s.goal}</h1><div id="hint-area" class="block"></div><div id="term-slot"></div>`;
     document.getElementById('term-slot').appendChild(L.term.el);
     L.term.scroll(); L.term.focus();
     drawHintArea(s);
-    setBar('', primary('Continue', false, next));
+    setBar('run the command in the terminal', '', '', { label: 'continue', enabled: false, fn: next });
   }
-
   function drawHintArea(s) {
     const area = document.getElementById('hint-area'); if (!area) return;
     const lvl = L.hintLevel;
-    area.innerHTML = (lvl >= 1 ? `<div class="hint"><b>Hint:</b> ${esc(s.hint)}</div>` : '') +
-      (lvl >= 2 ? `<div class="hint"><b>Type:</b> <code>${esc(s.answer)}</code></div>` : '') +
-      `<div class="hint-row">${lvl === 0 ? '<button class="linkbtn" id="hint-btn">Show a hint</button>' : lvl === 1 ? '<button class="linkbtn" id="hint-btn">Show me the answer</button>' : ''}</div>`;
+    area.innerHTML = (L.nudge ? '<div class="hint"><span class="lbl">tip:</span> errors are normal. read the red text, it usually says what went wrong.</div>' : '') +
+      (lvl >= 1 ? `<div class="hint"><span class="lbl">hint:</span> ${esc(s.hint)}</div>` : '') +
+      (lvl >= 2 ? `<div class="hint"><span class="lbl">type:</span> <code>${esc(s.answer)}</code></div>` : '') +
+      (lvl < 2 ? `<div class="hint-row"><button class="linkbtn" id="hint-btn">${lvl === 0 ? 'show a hint' : 'show me the answer'}</button></div>` : '');
     const hb = document.getElementById('hint-btn');
     if (hb) hb.onclick = () => { L.hintLevel++; if (L.hintLevel === 2) L.usedAnswer = true; drawHintArea(s); L.term.focus(); };
   }
@@ -384,41 +512,35 @@
       try { ok = !!s.check(ctx); } catch (e) { ok = false; }
       if (ok) {
         L.state = 'checked'; L.answered++;
-        if (L.usedAnswer) { L.mistakes++; L.usedAnswer = false; }
-        setBar(verdict(true, praise(), ''), primary('Continue', true, next), 'ok');
-        document.getElementById('primary').focus({ preventScroll: true });
-      } else if (ctx.code !== 0 && L.hintLevel === 0) {
-        const area = document.getElementById('hint-area');
-        if (area && !area.querySelector('.nudge')) area.insertAdjacentHTML('afterbegin', '<div class="hint nudge">Errors are normal. Read the red text, it usually says what went wrong.</div>');
-      }
-    } else if (s.type === 'challenge') {
-      checkGoals(ctx);
-    }
+        if (L.usedAnswer) L.mistakes++;
+        setBar(praise(), 'ok', '', { label: 'continue', enabled: true, fn: next });
+        focusPrimary();
+      } else if (ctx.code !== 0 && !L.nudge) { L.nudge = true; drawHintArea(s); }
+    } else if (s.type === 'challenge') checkGoals(ctx);
   }
 
   /* challenge */
   function drawChallenge(st) {
     const lesson = L.lesson;
-    st.innerHTML = `<p class="step-kind">Challenge</p><h1>${esc(lesson.title)}</h1><p class="story">${lesson.story}</p>
-      <ul class="goals" id="goals"></ul><div id="term-slot"></div><div id="ch-hints"></div>`;
+    st.innerHTML = `<span class="kind">CAPTURE THE FLAG</span><h1>${esc(lesson.title)}</h1><p class="story">${lesson.story}</p>
+      <ul class="goals" id="goals"></ul><div id="term-slot"></div><div id="ch-hints" class="block"></div>`;
     document.getElementById('term-slot').appendChild(L.term.el);
     drawGoals(); drawChallengeHints();
     L.term.focus();
-    setBar(`<p style="color:var(--muted)">${lesson.ordered ? 'Complete the goals in order.' : 'Complete the goals in any order.'}</p>`, primary('Continue', false, next));
+    setBar(lesson.ordered ? 'complete the goals in order' : 'complete the goals in any order', '', '', { label: 'continue', enabled: false, fn: next });
   }
   function drawGoals() {
-    const g = L.lesson.goals; let firstOpen = g.findIndex((_, i) => !L.goalDone.has(i));
+    const g = L.lesson.goals; const firstOpen = g.findIndex((_, i) => !L.goalDone.has(i));
     document.getElementById('goals').innerHTML = g.map((x, i) => {
       const ok = L.goalDone.has(i);
       const cls = ok ? 'ok' : L.lesson.ordered ? (i === firstOpen ? 'next' : 'wait') : '';
-      return `<li class="${cls}"><span class="tick">${ok ? ICON.check : ''}</span><span>${x.text}</span></li>`;
+      return `<li class="${cls}"><span class="tick">${ok ? '[x]' : cls === 'next' ? '[>]' : '[ ]'}</span><span>${x.text}</span></li>`;
     }).join('');
   }
   function drawChallengeHints() {
     const h = L.lesson.hints || []; const lvl = L.hintLevel;
-    const el = document.getElementById('ch-hints');
-    el.innerHTML = `<div class="goal">${h.slice(0, lvl).map((t) => `<div class="hint"><b>Hint:</b> ${esc(t)}</div>`).join('')}
-      ${lvl < h.length ? `<div class="hint-row"><button class="linkbtn" id="ch-hint">${lvl ? 'Another hint' : 'Stuck? Show a hint'}</button></div>` : ''}</div>`;
+    document.getElementById('ch-hints').innerHTML = h.slice(0, lvl).map((t) => `<div class="hint"><span class="lbl">hint:</span> ${esc(t)}</div>`).join('') +
+      (lvl < h.length ? `<div class="hint-row"><button class="linkbtn" id="ch-hint">${lvl ? 'another hint' : 'stuck? show a hint'}</button></div>` : '');
     const b = document.getElementById('ch-hint'); if (b) b.onclick = () => { L.hintLevel++; drawChallengeHints(); L.term.focus(); };
   }
   function checkGoals(ctx) {
@@ -433,9 +555,9 @@
     drawGoals();
     if (L.goalDone.size === g.length) {
       L.state = 'checked';
-      L.term.print('<span class="t-ok">✔ Challenge complete!</span>'); L.term.scroll();
-      setBar(verdict(true, 'Challenge complete!', 'You did all of that in a real-style shell.'), primary('Continue', true, next), 'ok');
-      document.getElementById('primary').focus({ preventScroll: true });
+      L.term.print('<span class="t-ok">FLAG CAPTURED. challenge complete.</span>'); L.term.scroll();
+      setBar('flag captured.', 'ok', 'every goal done in a real-style shell.', { label: 'continue', enabled: true, fn: next });
+      focusPrimary();
     }
   }
 
@@ -444,12 +566,12 @@
     const secs = Math.round((Date.now() - L.startedAt) / 1000);
     const graded = Math.max(1, L.answered);
     const acc = Math.max(0, Math.round(((graded - L.mistakes) / graded) * 100));
-    let xp;
+    let xp; let replay = false;
     if (L.practice) {
       xp = 5;
       if (S.hearts < MAX_HEARTS) { S.hearts++; save(); }
     } else {
-      const replay = !!S.done[L.lesson.id];
+      replay = !!S.done[L.lesson.id];
       xp = L.lesson.challenge ? 20 : 10;
       if (!L.lesson.challenge && L.mistakes === 0) xp += 5;
       if (replay) xp = Math.ceil(xp / 2);
@@ -458,48 +580,65 @@
     const beforeGoal = S.dailyXp < DAILY_GOAL;
     earn(xp);
     const hitGoal = beforeGoal && S.dailyXp >= DAILY_GOAL;
-    const time = secs >= 60 ? Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0') : secs + 's';
-    const art = L.lesson.challenge
-      ? `learner@shellpath:~$ ./challenge\n[████████████] 100%\nStatus: CLEARED`
-      : L.practice ? `learner@shellpath:~$ practice\n+1 heart restored`
-      : `learner@shellpath:~$ lesson --finish\nLesson complete.\nexit code 0`;
+    const newRank = rankOf(S.xp); const rankUp = newRank !== L.rankBefore;
+    const time = secs >= 60 ? Math.floor(secs / 60) + 'm ' + String(secs % 60).padStart(2, '0') + 's' : secs + 's';
+    const what = L.practice ? 'practice session' : `lesson ${L.num} ${fileName(L.lesson)}`;
+    const word = L.practice ? 'OK' : L.lesson.challenge ? 'PWNED' : 'OK';
+    const rows = [
+      ['xp', `+${xp}${replay ? ' (replay)' : L.mistakes === 0 && !L.lesson.challenge && !L.practice ? ' (flawless bonus)' : ''}`],
+      ['accuracy', L.lesson.challenge ? 'n/a' : acc + '%'],
+      ['time', time],
+      ['streak', `${S.streak} day${S.streak === 1 ? '' : 's'}`],
+      ['rank', newRank + (rankUp ? '  <<< RANK UP' : '')],
+    ];
+    if (L.practice) rows.push(['hp', `${S.hearts}/${MAX_HEARTS} (+1 restored)`]);
+    const table = rows.map(([k, v]) => `${k.padEnd(10, '.')} ${esc(v)}`).join('\n').replace('&lt;&lt;&lt; RANK UP', '<span class="warnc">&lt;&lt;&lt; RANK UP</span>');
     app.innerHTML = `<div class="wrap center"><div class="result">
-      <pre class="result-art">${esc(art)}</pre>
-      <h1>${L.practice ? 'Practice done!' : L.lesson.challenge ? 'Challenge cleared!' : 'Lesson complete!'}</h1>
-      ${hitGoal ? '<p>You reached your daily goal. See you tomorrow!</p>' : S.streak > 0 ? `<p>${S.streak} day streak. Keep it going!</p>` : ''}
-      <div class="tiles">
-        <div class="tile" style="--c:var(--accent-deep)"><b>XP</b><span>+${xp}</span></div>
-        <div class="tile" style="--c:var(--go)"><b>Accuracy</b><span>${L.lesson.challenge ? '—' : acc + '%'}</span></div>
-        <div class="tile" style="--c:var(--u2)"><b>Time</b><span>${time}</span></div>
-      </div>
-      <button class="btn" id="primary">Continue</button></div></div>`;
-    const p = document.getElementById('primary'); p.onclick = renderHome; p.focus();
+      <div class="ps1">${ps1()}./${L.practice ? 'practice' : fileName(L.lesson)} --finish</div>
+      <pre class="big" aria-label="${word}">${esc(figlet(word))}</pre>
+      <pre><span class="ok">[  OK  ]</span> ${esc(what)} complete</pre>
+      ${hitGoal ? '<pre><span class="ok">[  OK  ]</span> daily goal reached. see you tomorrow.</pre>' : ''}
+      <pre>${table}</pre>
+      <div class="actions"><button class="btn" id="primary">continue <span class="enter">⏎</span></button></div></div></div>`;
     L = null;
+    const p = document.getElementById('primary'); p.onclick = renderHome; p.focus();
   }
 
-  function renderNoHearts(lessonId) {
+  function renderNoHearts() {
     const canPractice = practicePool().length >= 3;
-    app.innerHTML = topbar() + `<div class="wrap center"><div class="result">
-      <pre class="result-art" style="color:var(--term-err)">${esc('learner@shellpath:~$ hearts\n0 hearts left\nerror: out of lives')}</pre>
-      <h1>You ran out of hearts</h1>
-      <p>Hearts refill one every 30 minutes. The next one arrives in about ${nextHeartIn()}. You can also earn one by practising.</p>
-      <div class="actions">${canPractice ? '<button class="btn yellow" id="np-practice">Practise for a heart</button>' : ''}<button class="btn ghost" id="np-home">Back to the path</button></div>
+    app.innerHTML = statusBar() + `<div class="wrap center"><div class="result">
+      <div class="ps1">${ps1()}./lesson</div>
+      <pre class="bigbad" aria-label="Game over">${esc(figlet('GAME OVER'))}</pre>
+      <pre><span class="err">[FAILED]</span> out of hp</pre>
+      <p>hearts refill one every 30 minutes. next one in about ${nextHeartIn()}.${canPractice ? ' or practice old questions to earn one right now.' : ''}</p>
+      <div class="actions">${canPractice ? '<button class="btn" id="np-practice">practice for 1 hp</button>' : ''}<button class="btn bad" id="np-home">back to ~/course</button></div>
       </div></div>`;
     L = null;
-    const p = document.getElementById('np-practice'); if (p) p.onclick = startPractice;
+    const p = document.getElementById('np-practice'); if (p) { p.onclick = startPractice; p.focus(); }
     document.getElementById('np-home').onclick = renderHome;
   }
 
   /* ---------- Global keys ---------- */
   document.addEventListener('keydown', (e) => {
-    if (!L) return;
     const inInput = e.target.tagName === 'INPUT';
-    if (L.keys && L.step && L.step.type === 'quiz' && !inInput) L.keys(e);
+    if (!L) {
+      // home shortcuts when not typing
+      const hi = document.getElementById('home-input');
+      if (!hi || inInput || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'p') { e.preventDefault(); homeCommand('practice'); }
+      else if (e.key === '?') { e.preventDefault(); homeCommand('help'); }
+      else if (e.key === 'r') { e.preventDefault(); homeCommand('reset'); }
+      else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); homeCommand('start'); }
+      else if (e.key.length === 1 && /[a-z0-9./]/i.test(e.key)) hi.focus();
+      return;
+    }
+    if (e.key === 'Escape' && L.state !== 'quitting') { e.preventDefault(); return confirmQuit(); }
+    if (L.keys && !inInput) L.keys(e);
     if (e.key === 'Enter' && !inInput && e.target.tagName !== 'BUTTON') {
       const p = document.getElementById('primary');
       if (p && !p.disabled) { e.preventDefault(); p.click(); }
     }
   });
 
-  renderHome();
+  boot();
 })();

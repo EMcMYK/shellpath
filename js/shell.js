@@ -139,7 +139,7 @@
     hostname: 'print the computer name',
   };
 
-  const TYPOS = { dir: 'ls', cls: 'clear', type: 'cat', del: 'rm', copy: 'cp', move: 'mv', md: 'mkdir', sl: 'ls', 'cd..': 'cd ..', exit: null, quit: null };
+  const TYPOS = { print: 'echo', say: 'echo', write: 'echo', dir: 'ls', cls: 'clear', type: 'cat', del: 'rm', copy: 'cp', move: 'mv', md: 'mkdir', sl: 'ls', 'cd..': 'cd ..', exit: null, quit: null };
 
   /* ---------- Shell ---------- */
 
@@ -814,5 +814,5 @@
     return res('', errs.join('\n'));
   }
 
-  global.ShellPathOS = { Shell, FS, HOME, stripMarks, MAN };
+  global.ShellPathOS = { Shell, FS, HOME, stripMarks, MAN, COMMANDS: Object.keys(CMDS) };
 })(typeof window !== 'undefined' ? window : globalThis);

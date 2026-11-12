@@ -8,6 +8,13 @@ a player types can affect a real computer.
 
 Open `index.html` in a browser. No install or build step is needed.
 
+The whole app looks like a terminal session. The course is drawn as `tree` output (challenges are
+`.ctf` files), stats live in a tmux-style status bar, and answers get systemd-style
+`[  OK  ]` / `[FAILED]` verdicts. On the home screen you can click a lesson or type commands:
+`start` (or just Enter), `play 2.1`, `practice`, `status`, `help`, `reset`.
+Keyboard: `1`-`4` pick quiz answers, Enter checks and continues, Esc quits a lesson.
+Ranks go n00b → script_kiddie → h4x0r → 1337 → r00t as XP grows.
+
 Progress (XP, streak, hearts, finished lessons) is saved in the browser's localStorage.
 
 ## What's inside
