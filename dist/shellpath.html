@@ -2381,7 +2381,10 @@ pre.out { white-space: pre-wrap; font: inherit; }
     }
     if (e.key === 'Escape' && L.state !== 'quitting') { e.preventDefault(); return confirmQuit(); }
     if (L.keys && !inInput) L.keys(e);
-    if (e.key === 'Enter' && !inInput && e.target.tagName !== 'BUTTON') {
+    // Enter checks/continues. A clicked quiz answer keeps focus, so treat Enter there the same way
+    // instead of letting it re-click the answer.
+    const onChoice = e.target.classList && e.target.classList.contains('choice');
+    if (e.key === 'Enter' && !inInput && (e.target.tagName !== 'BUTTON' || onChoice)) {
       const p = document.getElementById('primary');
       if (p && !p.disabled) { e.preventDefault(); p.click(); }
     }
