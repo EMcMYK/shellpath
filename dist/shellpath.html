@@ -262,7 +262,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
   'use strict';
 
   const HOME = '/home/learner';
-  // Output colour markers. They are stripped when output goes to a pipe or a file.
+  // Output color markers. They are stripped when output goes to a pipe or a file.
   const C = { dir: '\x01d', exe: '\x01x', match: '\x01m', end: '\x02' };
   const stripMarks = (s) => s.replace(/\x01./g, '').replace(/\x02/g, '');
 
@@ -1294,7 +1294,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
         {
           id: 'u2l3', title: 'Hidden files', world: () => world(),
           steps: [
-            { type: 'learn', title: 'Options change behaviour', body: '<p>Commands accept <b>options</b> (also called flags) that start with a dash. They change what the command does.</p><p><code>ls -a</code> lists <b>all</b> files, including hidden ones.</p>' },
+            { type: 'learn', title: 'Options change behavior', body: '<p>Commands accept <b>options</b> (also called flags) that start with a dash. They change what the command does.</p><p><code>ls -a</code> lists <b>all</b> files, including hidden ones.</p>' },
             { type: 'task', goal: 'List everything in your home directory, hidden files included.', check: ran('ls', hasFlag('a')), hint: 'ls, a space, a dash, then a.', answer: 'ls -a', recall: { q: "List everything in the current directory, hidden files included.", answers: ["ls -a", "ls -la", "ls -al", "ls -A"] } },
             { type: 'learn', title: 'Dotfiles', body: '<p>Names that start with a dot, like <code>.bashrc</code>, are <b>hidden</b>. They usually hold settings, so they are kept out of the way.</p><p>You also saw <code>.</code> (this directory) and <code>..</code> (the parent).</p>' },
             { type: 'quiz', q: 'Why didn\'t <code>.secret</code> show up with a plain <code>ls</code>?', choices: ['Names starting with a dot are hidden', 'The file is empty', 'It is a directory', 'You are not allowed to see it'], answer: 0 },
@@ -1316,7 +1316,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
               },
             },
           }),
-          story: 'Rumour says there is a hidden attic somewhere in your home directory. Inside, among the boxes, is a box of old letters.',
+          story: 'Rumor has it there is a hidden attic somewhere in your home directory. Inside, among the boxes, is a box of old letters.',
           ordered: true,
           goals: [
             { text: 'Go into the hidden attic', check: (c) => c.sh.cwd.startsWith(HOME + '/.attic') },
@@ -1401,8 +1401,8 @@ pre.out { white-space: pre-wrap; font: inherit; }
             { type: 'learn', title: 'touch: make an empty file', body: '<p><code>touch</code> creates an empty file. If the file already exists, it only updates the time it was last changed.</p>' },
             { type: 'task', goal: 'Create an empty file called <code>chess.txt</code> inside <code>games</code>.', check: exists(HOME + '/games/chess.txt'), hint: 'touch games/chess.txt', answer: 'touch games/chess.txt', recall: { q: "Create an empty file called <code>ideas.txt</code>.", answers: ["touch ideas.txt"] } },
             { type: 'task', goal: 'Check it worked: list the <code>games</code> directory.', check: ran('ls', argEnds('games')), hint: 'ls games', answer: 'ls games' },
-            { type: 'learn', title: 'Many levels at once', body: '<p>Need directories inside directories? <code>mkdir -p</code> makes every missing directory along the path.</p>', example: 'mkdir -p school/2026/maths' },
-            { type: 'task', goal: 'Make <code>school/2026/maths</code> in one command.', check: isDir(HOME + '/school/2026/maths'), hint: 'mkdir -p school/2026/maths', answer: 'mkdir -p school/2026/maths', recall: { q: "Make <code>a/b/c</code> in one command, creating the missing parent directories too.", answers: ["mkdir -p a/b/c"] } },
+            { type: 'learn', title: 'Many levels at once', body: '<p>Need directories inside directories? <code>mkdir -p</code> makes every missing directory along the path.</p>', example: 'mkdir -p school/2026/math' },
+            { type: 'task', goal: 'Make <code>school/2026/math</code> in one command.', check: isDir(HOME + '/school/2026/math'), hint: 'mkdir -p school/2026/math', answer: 'mkdir -p school/2026/math', recall: { q: "Make <code>a/b/c</code> in one command, creating the missing parent directories too.", answers: ["mkdir -p a/b/c"] } },
             { type: 'quiz', q: 'What does <code>touch notes.txt</code> do when <code>notes.txt</code> already exists?', choices: ['Updates its time and keeps the contents', 'Empties the file', 'Shows an error', 'Makes a copy'], answer: 0 },
             { type: 'learn', title: 'Spaces in names', body: '<p>Spaces separate arguments, so <code>mkdir my games</code> makes <b>two</b> directories: <code>my</code> and <code>games</code>.</p><p>Use quotes, <code>mkdir "my games"</code>, or better, avoid spaces: <code>my-games</code>.</p>' },
             { type: 'quiz', q: 'How many directories does <code>mkdir red blue green</code> create?', choices: ['3', '1', '0, it is an error', '2'], answer: 0 },
@@ -1418,7 +1418,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
             { type: 'task', goal: 'Read your shopping list.', check: ran('cat', argEnds('shopping.txt')), hint: 'cat shopping.txt', answer: 'cat shopping.txt' },
             { type: 'quiz', q: '<code>shopping.txt</code> contains milk and eggs. You run <code>echo bread &gt; shopping.txt</code>. What is in the file now?', choices: ['Only bread', 'milk, eggs and bread', 'milk and eggs', 'Nothing'], answer: 0, explain: 'A single > replaces the whole file.' },
             { type: 'task', goal: 'Any command\'s output can go to a file. Save a list of your home directory into <code>files.txt</code>.', check: fileHas(HOME + '/files.txt', 'notes.txt'), hint: 'ls > files.txt', answer: 'ls > files.txt' },
-            { type: 'fill', q: 'Type the command that adds the line <b>call mum</b> to the end of <code>todo.txt</code>.', answers: ['echo call mum >> todo.txt'], hint: 'echo the text, then two arrows (>>) and the file name.' },
+            { type: 'fill', q: 'Type the command that adds the line <b>call mom</b> to the end of <code>todo.txt</code>.', answers: ['echo call mom >> todo.txt'], hint: 'echo the text, then two arrows (>>) and the file name.' },
           ],
         },
         {
@@ -1440,7 +1440,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
           id: 'u4l4', title: 'Deleting',
           world: () => world({ 'junk.txt': 'nothing useful\n', 'old-stuff': { 'a.txt': 'old\n', 'b.txt': 'older\n' }, 'empty-box': {} }),
           steps: [
-            { type: 'learn', title: 'rm: remove', body: '<p><code>rm</code> removes files.</p><p class="warn">There is no recycle bin. Once a file is removed, it is gone. Read the command again before you press Enter.</p>' },
+            { type: 'learn', title: 'rm: remove', body: '<p><code>rm</code> removes files.</p><p class="warn">There is no trash can to restore it from. Once a file is removed, it is gone. Read the command again before you press Enter.</p>' },
             { type: 'task', goal: 'Delete <code>junk.txt</code>.', check: gone(HOME + '/junk.txt'), hint: 'rm junk.txt', answer: 'rm junk.txt', recall: { q: "Delete the file <code>temp.txt</code>.", answers: ["rm temp.txt"] } },
             { type: 'learn', title: 'rmdir: remove an empty directory', body: '<p><code>rmdir</code> removes a directory, but only if it is empty. That makes it a safe choice.</p>' },
             { type: 'task', goal: 'Remove the empty directory <code>empty-box</code>.', check: gone(HOME + '/empty-box'), hint: 'rmdir empty-box', answer: 'rmdir empty-box', recall: { q: "Remove the <b>empty</b> directory <code>drafts</code> the safe way.", answers: ["rmdir drafts"] } },
@@ -1452,7 +1452,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
           ],
         },
         {
-          id: 'u4c', title: 'Tidy the downloads', challenge: true,
+          id: 'u4c', title: 'Clean up downloads', challenge: true,
           world: () => world({ Downloads: { 'IMG_001.jpg': '(image)\n', 'IMG_002.jpg': '(image)\n', 'IMG_003.jpg': '(image)\n', 'report.pdf': '(pdf)\n', 'invoice.pdf': '(pdf)\n', 'setup.tmp': '\n', 'cache.tmp': '\n', 'song.mp3': '(audio)\n' } }),
           story: 'Your Downloads directory is a mess of photos, documents and leftover temporary files. Sort it out. You can do the goals in any order.',
           ordered: false,
@@ -1857,7 +1857,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
     if (pendingReset) {
       pendingReset = false;
       if (lc === 'yes' || lc === 'y') { S = fresh(); save(); homeLog = []; homeLog.push(`<pre class="out"><span class="warnc">progress wiped. fresh start.</span></pre>`); return renderHome(); }
-      return homeSay('reset cancelled.', raw);
+      return homeSay('reset canceled.', raw);
     }
     if (lc === 'start' || lc === 'next' || lc === 'continue') {
       const c = currentId();

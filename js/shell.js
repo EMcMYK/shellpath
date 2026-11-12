@@ -4,7 +4,7 @@
   'use strict';
 
   const HOME = '/home/learner';
-  // Output colour markers. They are stripped when output goes to a pipe or a file.
+  // Output color markers. They are stripped when output goes to a pipe or a file.
   const C = { dir: '\x01d', exe: '\x01x', match: '\x01m', end: '\x02' };
   const stripMarks = (s) => s.replace(/\x01./g, '').replace(/\x02/g, '');
 

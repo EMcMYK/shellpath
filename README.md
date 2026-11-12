@@ -62,7 +62,8 @@ build.js            bundles everything into dist/shellpath.html
 
 ## Adding a lesson
 
-Add an entry to a unit's `lessons` array in `js/lessons.js`. A task step looks like this:
+Add an entry to a unit's `lessons` array in `js/lessons.js`. Write all text in American English
+(color, behavior, practice, math, mom). A task step looks like this:
 
 ```js
 { type: 'task', goal: 'List hidden files.', check: ran('ls', hasFlag('a')), hint: 'Use ls with -a.', answer: 'ls -a' }

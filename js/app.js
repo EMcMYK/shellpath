@@ -261,7 +261,7 @@
     if (pendingReset) {
       pendingReset = false;
       if (lc === 'yes' || lc === 'y') { S = fresh(); save(); homeLog = []; homeLog.push(`<pre class="out"><span class="warnc">progress wiped. fresh start.</span></pre>`); return renderHome(); }
-      return homeSay('reset cancelled.', raw);
+      return homeSay('reset canceled.', raw);
     }
     if (lc === 'start' || lc === 'next' || lc === 'continue') {
       const c = currentId();
