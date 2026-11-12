@@ -1,7 +1,9 @@
 // Runs every task's model answer and a scripted solution for each challenge.
 // Usage: node tests/curriculum.test.js
 require('../js/shell.js');
+require('../js/textproc.js');
 require('../js/lessons.js');
+require('../js/lessons2.js');
 const { Shell, stripMarks } = globalThis.ShellPathOS;
 const { UNITS, HOME } = globalThis.ShellPathCourse;
 
@@ -16,16 +18,26 @@ const SOLUTIONS = {
 };
 
 let fails = 0, passes = 0;
-const run = (sh, line) => {
-  const r = sh.run(line);
+const run = (sh, line, inputs) => {
+  const r = sh.run(line, { inputs: inputs || [] });
+  if (r.needInput) return { line, cmds: r.cmds, code: 1, out: '', err: 'waiting for input', sh };
   return { line, cmds: r.cmds, code: r.code, out: r.chunks.filter(c => c.k === 'out').map(c => stripMarks(c.t)).join('\n'), err: r.chunks.filter(c => c.k === 'err').map(c => c.t).join('\n'), sh };
+};
+// A solution step: a command string, { cmd, inputs } for scripts that ask questions,
+// or { file, text } for typing a file in nano.
+const doStep = (sh, step) => {
+  if (typeof step === 'string') return run(sh, step);
+  if (step.cmd) return run(sh, step.cmd, step.inputs);
+  const e = sh.writeFile(step.file, step.text.endsWith('\n') ? step.text : step.text + '\n', false);
+  if (e) throw new Error(e);
+  return { line: 'nano ' + step.file, cmds: [{ name: 'nano', args: [step.file] }], code: 0, out: '', err: '', sh };
 };
 for (const u of UNITS) for (const l of u.lessons) {
   const sh = new Shell(l.world(), HOME);
   if (l.challenge) {
     const done = new Set();
-    for (const line of SOLUTIONS[l.id]) {
-      const ctx = run(sh, line);
+    for (const step of (l.solve || SOLUTIONS[l.id])) {
+      const ctx = doStep(sh, step);
       for (let i = 0; i < l.goals.length; i++) {
         if (done.has(i)) continue;
         if (l.goals[i].check(ctx)) done.add(i); else if (l.ordered) break;
@@ -44,7 +56,8 @@ for (const u of UNITS) for (const l of u.lessons) {
         if (ok) passes++; else { fails++; console.log(`FAIL ${l.id} v${v}: bad quiz "${s.q}"`); }
       }
       if (s.type !== 'task') continue;
-      const ctx = run(shv, s.answer);
+      let ctx;
+      for (const step of (s.solve || [s.answer])) ctx = doStep(shv, step);
       if (s.check(ctx)) passes++;
       else { fails++; console.log(`FAIL ${l.id} v${v}: "${s.answer}" code=${ctx.code}\n  out: ${ctx.out}\n  err: ${ctx.err}`); }
     }
@@ -58,7 +71,7 @@ for (const u of UNITS) for (const l of u.lessons) for (const s0 of (l.steps || [
   for (const a of answers) {
     const words = a.split(' ');
     const first = words[0] === 'sudo' ? words[1] : words[0];
-    if (COMMANDS.includes(first) || first.startsWith('./')) passes++;
+    if (COMMANDS.includes(first) || first.startsWith('./') || ShellPathOS.KEYWORDS.includes(first) || /^[A-Za-z_]\w*=/.test(first)) passes++;
     else { fails++; console.log(`FAIL ${l.id}: answer "${a}" starts with unknown command`); }
   }
 }
@@ -73,5 +86,14 @@ for (const f of ['js/lessons.js', 'js/app.js', 'js/shell.js', 'README.md']) {
     fails++; console.log(`FAIL ${f}: British spelling "${m[0]}"`);
   }
 }
+// Every alternate version must have the same shape as the step it replaces.
+for (const u of UNITS) for (const l of u.lessons) (l.steps || []).forEach((s, i) => {
+  (s.alt || []).forEach((a, k) => {
+    if (!a) return;
+    const ok = s.type === 'quiz' ? !!a.choices : s.type === 'fill' ? !!a.answers : s.type === 'task' ? !!(a.check || a.goal) : false;
+    if (ok) passes++; else { fails++; console.log(`FAIL ${l.id}#${i} version ${k + 1} does not match a ${s.type} step`); }
+  });
+});
+if (ShellPathCourse.unusedAlts.length) { fails++; console.log('FAIL versions for steps that do not exist:', ShellPathCourse.unusedAlts); }
 console.log(`${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

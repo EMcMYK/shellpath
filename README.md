@@ -19,7 +19,11 @@ Progress (XP, streak, hearts, finished lessons) is saved in the browser's localS
 
 ## What's inside
 
-- **Path:** 6 units and 24 lessons that unlock in order. Each unit ends with a sandbox challenge.
+- **Part 1, Linux basics:** 6 units and 24 lessons that unlock in order. Each unit ends with a sandbox challenge.
+- **Part 2, Bash scripting:** unlocks once Part 1 is done. 6 more units and 22 lessons: writing scripts in a
+  built-in `nano` editor, variables and `read`, arguments, `if`/tests, loops, functions, `printf`, dates,
+  and text processing with `sed` and `awk`. Script tasks are checked by running your script on a hidden
+  copy of the machine with fresh inputs, so it has to really work.
 - **Exercises:** short explanations, multiple-choice questions, "type the command" questions,
   and hands-on tasks in a live terminal. The game checks each task against the state of the
   simulated file system.
@@ -44,13 +48,23 @@ Progress (XP, streak, hearts, finished lessons) is saved in the browser's localS
 | 4 Making Things | `mkdir` `touch` `>` `>>` `cp` `mv` `rm` `rmdir`, wildcards |
 | 5 Search and Pipes | `grep` `|` `sort` `uniq` `find` `cut` |
 | 6 Permissions and Power | `rwx`, `chmod`, running scripts, `sudo` |
+| 7 Your First Script | `nano`, `#!/bin/bash`, comments, `./script.sh`, `bash script.sh` |
+| 8 Variables and Input | `name=value`, quotes, `$(cmd)`, `read`, `$1`, `$#`, `$@` |
+| 9 Decisions | exit codes, `$?`, `&&`, `||`, `if`, `[ ]` tests, `else`, `elif`, `exit` |
+| 10 Loops | `for`, `{1..5}`, `$(( ))`, `while`, `while read line` |
+| 11 Real-World Scripts | functions, `local`, `printf`, `date +%F`, a backup tool |
+| 12 Text Processing | `sed` (`s///g`, `-n`, `-i`), `awk` (columns, `-F`, sums, arrays) |
 
 ## The simulated shell
 
-`js/shell.js` supports pipes, `>`/`>>` redirection, `&&`, `||`, `;`, quotes, `$HOME`-style
-variables, `~`, `*`/`?` wildcards, Tab completion, command history (↑/↓), file permissions,
-`sudo`, and running executable scripts with `./script.sh`. Type `help` in any terminal to see
-all commands.
+`js/shell.js` is a small bash interpreter: a lexer, a parser and a tree-walking runner. It supports
+pipes, redirection (`>`, `>>`, `<`, `2>`, `2>&1`, `<<<`), `&&`, `||`, quotes, variables and
+`${var...}` forms, `$(cmd)`, `$(( ))`, `(( ))`, brace expansion, wildcards, `if`/`elif`/`else`,
+`for` (both kinds), `while`/`until`, functions with `local` and `return`, script arguments, `read`
+(the terminal waits for your input), `exit`, multi-line commands with a `>` prompt, file
+permissions, `sudo`, and running scripts with `./script.sh` or `bash script.sh`. Runaway loops stop
+after 20,000 steps. `js/textproc.js` adds `sed` and `awk`. Type `help` in any terminal to see all
+commands.
 
 ## Files
 
@@ -58,7 +72,9 @@ all commands.
 index.html          page shell
 style.css           all styles (light and dark themes)
 js/shell.js         in-memory file system and bash-like shell
-js/lessons.js       the curriculum: units, lessons, steps and checks
+js/textproc.js      sed and awk
+js/lessons.js       Part 1 curriculum: units, lessons, steps, checks and versions
+js/lessons2.js      Part 2 curriculum (bash scripting)
 js/app.js           game logic and UI
 tests/              curriculum test (runs every task's answer through the shell)
 build.js            bundles everything into dist/shellpath.html

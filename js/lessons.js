@@ -851,5 +851,16 @@
   }
   function lessonVersion(l, v) { return (l.steps || []).map((s) => stepVersion(s, v)); }
 
-  global.ShellPathCourse = { UNITS, HOME, VERSIONS, stepVersion, lessonVersion, unusedAlts };
+  // Attach versions for lessons added later (Part 2 lives in lessons2.js).
+  function attachAlts(alts) {
+    for (const u of UNITS) for (const l of u.lessons) {
+      (l.steps || []).forEach((st, i) => { const a = alts[l.id + '#' + i]; if (a) { st.alt = a; delete alts[l.id + '#' + i]; } });
+    }
+    return Object.keys(alts);
+  }
+  UNITS.forEach((u) => { u.part = u.part || 1; });
+  global.ShellPathCourse = {
+    UNITS, HOME, VERSIONS, stepVersion, lessonVersion, unusedAlts, attachAlts,
+    helpers: { world, merge, ran, ranAny, argEnds, hasFlag, cwdIs, node, exists, gone, isDir, fileHas, outHas, piped, and, countIs, dirCount, ACCESS, ACCESS_404, TOP_IP, Q, F, T },
+  };
 })(typeof window !== 'undefined' ? window : globalThis);
