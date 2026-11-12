@@ -112,11 +112,8 @@ pre.out { white-space: pre-wrap; font: inherit; }
 .legend { color: var(--dim); font-size: 0.86rem; }
 
 /* ---------- Home prompt ---------- */
-.cmdline { display: flex; align-items: baseline; gap: 0; }
-.cmdline input, .fill input {
-  flex: 1; min-width: 0; background: transparent; border: 0; color: var(--fg); font: inherit; padding: 0; outline: none; caret-color: var(--bright);
-}
-.cmdline input:focus-visible, .fill input:focus-visible, .term-line input:focus-visible { outline: none; }
+.cmdline { display: block; white-space: pre-wrap; word-break: break-all; overflow-wrap: anywhere; cursor: text; }
+.cmdline .ps1 { display: inline; }
 .menu { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .key-btn { color: var(--cyan); }
 .key-btn .kb { color: var(--sel-fg); background: var(--cyan); padding: 0 6px; margin-right: 6px; font-weight: 600; }
@@ -170,7 +167,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
 .choice.wrong .key { color: var(--red); }
 .choice[disabled] { cursor: default; }
 
-.fill { display: flex; align-items: baseline; border: 1px solid var(--line); background: var(--panel); padding: 12px 14px; }
+.fill { display: block; white-space: pre-wrap; word-break: break-all; overflow-wrap: anywhere; cursor: text; border: 1px solid var(--line); background: var(--panel); padding: 12px 14px; }
 .note { color: var(--dim); font-size: 0.88rem; }
 .hint { color: var(--fg); border-left: 2px solid var(--amber); padding-left: 12px; }
 .hint .lbl { color: var(--amber); }
@@ -187,14 +184,19 @@ pre.out { white-space: pre-wrap; font: inherit; }
 .goals li.wait { color: var(--dim); }
 .story { max-width: 72ch; }
 
+/* Inline, wrapping command line (see lineInput in app.js) */
+.line-input { color: var(--fg); caret-color: var(--bright); outline: none; white-space: pre-wrap; word-break: break-all; overflow-wrap: anywhere; padding-right: 1px; }
+.line-input:empty { display: inline-block; min-width: 2ch; }
+.line-input:empty::before { content: attr(data-placeholder); color: var(--dim); }
+.line-input[aria-disabled="true"] { color: var(--dim); }
+
 /* ---------- Embedded terminal ---------- */
 .term { border: 1px solid var(--line); background: #020403; font-size: 0.93rem; }
 .term-bar { display: flex; justify-content: space-between; gap: 10px; padding: 3px 10px; background: var(--panel); border-bottom: 1px solid var(--line); color: var(--dim); font-size: 0.8rem; }
 .term-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term-body { padding: 10px 12px 12px; height: 320px; overflow-y: auto; cursor: text; }
-.term-out { white-space: pre-wrap; word-break: break-word; }
-.term-line { display: flex; align-items: baseline; white-space: pre; }
-.term-line input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--fg); font: inherit; padding: 0; outline: none; caret-color: var(--bright); }
+.term-out { white-space: pre-wrap; word-break: break-all; overflow-wrap: anywhere; }
+.term-line { display: block; white-space: pre-wrap; word-break: break-all; overflow-wrap: anywhere; cursor: text; }
 .term .p-user { color: var(--bright); font-weight: 600; }
 .term .p-path { color: var(--cyan); font-weight: 600; }
 .t-dir { color: var(--cyan); font-weight: 600; }

@@ -129,6 +129,45 @@
   const hpHTML = () => { const h = Math.max(0, Math.min(MAX_HEARTS, S.hearts)); return `<span class="hp" aria-label="${h} of ${MAX_HEARTS} hearts">${'♥'.repeat(h)}<span class="off">${'♥'.repeat(MAX_HEARTS - h)}</span></span>`; };
   const isTouch = () => window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
 
+  /* ---------- Wrapping command line ----------
+     A plain <input> scrolls sideways when a command gets long. A real terminal wraps it onto the
+     next line instead, so the command lines are inline editable spans that flow right after the
+     prompt. This gives them the same .value / .disabled interface as an <input>. */
+  function caretToEnd(el) {
+    if (document.activeElement !== el) return;
+    const r = document.createRange(); r.selectNodeContents(el); r.collapse(false);
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  }
+  function lineInput(el) {
+    try { el.contentEditable = 'plaintext-only'; } catch (e) { /* not supported */ }
+    if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+    Object.defineProperty(el, 'value', {
+      get() { return el.textContent.replace(/\u00a0/g, ' ').replace(/\n/g, ''); },
+      set(v) { el.textContent = v; caretToEnd(el); },
+    });
+    Object.defineProperty(el, 'disabled', {
+      get() { return el.getAttribute('aria-disabled') === 'true'; },
+      set(v) { el.contentEditable = v ? 'false' : 'true'; el.setAttribute('aria-disabled', v ? 'true' : 'false'); if (v) el.blur(); },
+    });
+    // Some phone keyboards skip the Enter keydown and only send a "new line" input.
+    el.addEventListener('beforeinput', (e) => {
+      if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') {
+        e.preventDefault();
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      }
+    });
+    // Paste as plain text on one line.
+    el.addEventListener('paste', (e) => {
+      e.preventDefault();
+      const t = (e.clipboardData ? e.clipboardData.getData('text') : '').replace(/\r?\n/g, ' ');
+      if (!document.execCommand('insertText', false, t)) { el.textContent += t; caretToEnd(el); }
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    // Strip any markup a browser sneaks in (e.g. <br> or <div> from older engines).
+    el.addEventListener('input', () => { if (el.children.length) { const v = el.textContent; el.textContent = v; caretToEnd(el); } });
+    return el;
+  }
+
   /* ---------- Status bar ---------- */
   function statusBar() {
     tick();
@@ -220,7 +259,7 @@
       </section>
       <section class="block" id="home-log">${homeLog.join('')}</section>
       <section class="block">
-        <label class="cmdline"><span class="ps1">${ps1()}</span><input id="home-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Type a command, for example start or help" placeholder="start"></label>
+        <label class="cmdline"><span class="ps1">${ps1()}</span><span class="line-input" id="home-input" role="textbox" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text" enterkeyhint="go" tabindex="0" aria-label="Type a command, for example start or help" data-placeholder="start"></span></label>
         <div class="menu">
           <button class="key-btn" data-cmd="start"><span class="kb">⏎</span>${cur ? 'start next lesson' : 'all done!'}</button>
           <button class="key-btn" data-cmd="practice" ${practicePool().length >= 3 ? '' : 'disabled'}><span class="kb">p</span>practice</button>
@@ -235,7 +274,8 @@
       else homeSay(`<span class="err">bash: ./${esc(fileName(FLAT.find((f) => f.lesson.id === b.dataset.lesson).lesson))}: Permission denied</span> <span class="dim">(finish the lessons before it first)</span>`, `./${fileName(FLAT.find((f) => f.lesson.id === b.dataset.lesson).lesson)}`);
     }));
     app.querySelectorAll('[data-cmd]').forEach((b) => b.addEventListener('click', () => homeCommand(b.dataset.cmd)));
-    const inp = document.getElementById('home-input');
+    const inp = lineInput(document.getElementById('home-input'));
+    app.querySelector('.cmdline').addEventListener('click', (e) => { if (e.target !== inp) inp.focus(); });
     inp.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); const v = inp.value; inp.value = ''; homeCommand(v.trim() || 'start'); }
     });
@@ -314,13 +354,13 @@
       this.el = document.createElement('div');
       this.el.className = 'term';
       this.el.innerHTML = `<div class="term-bar"><span></span><span>bash</span></div>
-        <div class="term-body"><div class="term-out"></div><label class="term-line"><span class="term-prompt"></span><input id="term-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Terminal command"></label></div>`;
+        <div class="term-body"><div class="term-out"></div><label class="term-line"><span class="term-prompt"></span><span class="line-input" id="term-input" role="textbox" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text" enterkeyhint="go" tabindex="0" aria-label="Terminal command"></span></label></div>`;
       this.out = this.el.querySelector('.term-out');
       this.body = this.el.querySelector('.term-body');
-      this.input = this.el.querySelector('input');
+      this.input = lineInput(this.el.querySelector('.line-input'));
       this.title = this.el.querySelector('.term-bar span');
       this.promptEl = this.el.querySelector('.term-prompt');
-      this.body.addEventListener('mouseup', () => { if (!window.getSelection().toString()) this.input.focus(); });
+      this.body.addEventListener('click', (e) => { if (e.target !== this.input && window.getSelection().isCollapsed) this.input.focus(); });
       this.input.addEventListener('keydown', (e) => this.key(e));
       this.print('<span class="t-dim">ShellPath Linux 6.8.0 tty1. Type  help  to list every command.</span>');
       this.update();
@@ -355,7 +395,7 @@
         if (c.options.length) { this.print(this.promptHTML() + esc(this.input.value)); this.print(esc(c.options.join('  '))); this.scroll(); }
         this.input.value = c.line;
       } else if (e.key === 'l' && e.ctrlKey) { e.preventDefault(); this.out.innerHTML = ''; }
-      else if (e.key === 'c' && e.ctrlKey && this.input.selectionStart === this.input.selectionEnd) {
+      else if (e.key === 'c' && e.ctrlKey && window.getSelection().isCollapsed) {
         e.preventDefault(); this.print(this.promptHTML() + esc(this.input.value) + '^C'); this.input.value = ''; this.scroll();
       }
     }
@@ -531,16 +571,26 @@
   }
   function drawFill(st, s) {
     st.innerHTML = `${kindLabel(s, 'TYPE THE COMMAND')}<h1>${s.q}</h1>
-      <label class="fill"><span class="ps1">${ps1()}</span><input id="fill-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Your command"></label>
-      <p class="note"># not executed. type it and press enter.</p><div id="fill-hint"></div>`;
-    const inp = document.getElementById('fill-input');
+      <label class="fill"><span class="ps1">${ps1()}</span><span class="line-input" id="fill-input" role="textbox" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text" enterkeyhint="go" tabindex="0" aria-label="Your command"></span></label>
+      <p class="note"># answer only: this box does not run commands. anything the question names is in your current directory.</p><div id="fill-note"></div><div id="fill-hint"></div>`;
+    const inp = lineInput(document.getElementById('fill-input'));
+    st.querySelector('.fill').addEventListener('click', (e) => { if (e.target !== inp && !inp.disabled) inp.focus(); });
     const hintEl = document.getElementById('fill-hint');
     if (s.hint) {
       hintEl.innerHTML = '<button class="linkbtn" id="fh">show a hint</button>';
       document.getElementById('fh').onclick = () => { hintEl.innerHTML = `<div class="hint"><span class="lbl">hint:</span> ${esc(s.hint)}</div>`; inp.focus(); };
     }
+    const LOOK = ['ls', 'pwd', 'tree', 'help', 'man', 'clear', 'whoami', 'history'];
     const check = () => {
       if (!inp.value.trim() || L.state === 'checked') return;
+      // Looking around is a good instinct, but this box can't run commands. Don't grade it.
+      const first = inp.value.trim().split(/\s+/)[0];
+      if (LOOK.includes(first) && !s.answers.some((x) => x.split(' ')[0] === first)) {
+        document.getElementById('fill-note').innerHTML = `<div class="hint"><span class="lbl">no penalty:</span> good instinct, but this box only checks your answer, it can't run <code>${esc(first)}</code>. everything you need is in the question. type the command that does the job.</div>`;
+        inp.value = '';
+        inp.focus();
+        return;
+      }
       L.answered++; inp.disabled = true; L.state = 'checked';
       const ok = s.answers.some((a) => normCmd(a) === normCmd(inp.value));
       recordAnswer(s, ok);
@@ -692,7 +742,7 @@
 
   /* ---------- Global keys ---------- */
   document.addEventListener('keydown', (e) => {
-    const inInput = e.target.tagName === 'INPUT';
+    const inInput = e.target.tagName === 'INPUT' || e.target.isContentEditable;
     if (!L) {
       // home shortcuts when not typing
       const hi = document.getElementById('home-input');
