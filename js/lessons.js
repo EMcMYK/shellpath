@@ -1,0 +1,514 @@
+/* ShellPath curriculum.
+   Step types:
+     learn     { title, body, example? }
+     quiz      { q, choices, answer, explain? }
+     fill      { q, answers, prompt? }                  type a command (not run)
+     task      { goal, check(ctx), hint, answer }       run a command in the terminal
+     challenge { story, goals:[{text, check}], ordered, hints }
+   ctx passed to checks: { line, cmds:[{name,args}], code, out, sh }  */
+(function (global) {
+  'use strict';
+  const HOME = '/home/learner';
+
+  /* ---------- Worlds (starting file systems) ---------- */
+
+  const SYSLOG = [
+    'Nov 12 08:00:01 shellpath systemd[1]: Starting daily cleanup...',
+    'Nov 12 08:00:02 shellpath systemd[1]: Finished daily cleanup.',
+    'Nov 12 08:03:17 shellpath kernel: disk sda1 mounted read-write',
+    'Nov 12 08:05:44 shellpath cron[311]: running backup job',
+    'Nov 12 08:05:59 shellpath backup[902]: error: could not reach backup server',
+    'Nov 12 08:06:10 shellpath backup[902]: retrying in 60 seconds',
+    'Nov 12 08:07:10 shellpath backup[902]: connected to backup server',
+    'Nov 12 08:12:31 shellpath sshd[1022]: Accepted login for learner',
+    'Nov 12 08:15:02 shellpath kernel: disk sda1 is 81% full',
+    'Nov 12 08:20:44 shellpath nginx[540]: started web server on port 80',
+    'Nov 12 08:21:13 shellpath nginx[540]: ERROR page /old-page not found',
+    'Nov 12 08:30:00 shellpath cron[311]: running hourly tasks',
+    'Nov 12 08:34:12 shellpath wifi[220]: connected to network "home"',
+    'Nov 12 08:40:51 shellpath printer[777]: error: paper jam in tray 2',
+    'Nov 12 08:41:30 shellpath printer[777]: paper jam cleared',
+    'Nov 12 08:45:00 shellpath kernel: CPU temperature normal',
+    'Nov 12 08:52:19 shellpath nginx[540]: ERROR too many requests from 203.0.113.7',
+    'Nov 12 09:00:00 shellpath cron[311]: running hourly tasks',
+    'Nov 12 09:02:48 shellpath kernel: disk sdb1 connected (USB stick)',
+    'Nov 12 09:10:05 shellpath sshd[1022]: session closed for learner',
+    'Nov 12 09:14:37 shellpath updater[88]: 3 updates available',
+    'Nov 12 09:20:11 shellpath updater[88]: updates installed',
+    'Nov 12 09:30:00 shellpath cron[311]: running hourly tasks',
+    'Nov 12 09:41:00 shellpath systemd[1]: all systems ok',
+  ].join('\n') + '\n';
+
+  const BASE_HOME = () => ({
+    'notes.txt': 'Things to remember:\n- The terminal is just another way to talk to the computer.\n- Every command is a tiny program.\n- Practise a little every day.\n',
+    'todo.txt': 'water the plants\nlearn the ls command\nbuy coffee\ncall grandma\nfinish the Linux course\n',
+    Documents: {
+      'letter.txt': 'Dear future me,\n\nI hope you know your way around the terminal by now.\n\nLove,\nPast me\n',
+      recipes: {
+        'pancakes.txt': 'PANCAKES\n2 eggs\n1 cup flour\n1 cup milk\na pinch of salt\n',
+        'soup.txt': 'TOMATO SOUP\n6 tomatoes\n1 onion\n2 cups of water\nsalt and pepper\n',
+      },
+    },
+    Pictures: { 'cat.jpg': '(image data)\n', 'beach.png': '(image data)\n', 'mountain.jpg': '(image data)\n' },
+    projects: {
+      'README.md': '# My projects\nA place for things I am building.\n',
+      website: { 'index.html': '<h1>Hello, world</h1>\n', 'style.css': 'h1 { color: teal; }\n' },
+    },
+    '.secret': 'You found a hidden file! Names that start with a dot are hidden from plain ls.\n',
+    '.bashrc': '# settings for your shell\nalias ll="ls -l"\n',
+  });
+
+  function merge(a, b) {
+    for (const [k, v] of Object.entries(b)) {
+      if (v && typeof v === 'object' && !('__file' in v) && !('__dir' in v) && a[k] && typeof a[k] === 'object' && !('__file' in a[k])) merge(a[k], v);
+      else a[k] = v;
+    }
+    return a;
+  }
+
+  // Build a whole machine. extraHome is merged into /home/learner, extraRoot into /.
+  function world(extraHome, extraRoot) {
+    const spec = {
+      home: { learner: merge(BASE_HOME(), extraHome || {}) },
+      etc: {
+        hostname: 'shellpath\n',
+        passwd: 'root:x:0:0:root:/root:/bin/bash\nlearner:x:1000:1000:Learner:/home/learner:/bin/bash\n',
+        shadow: { __file: 'root:$6$hidden:19000:0:99999:7:::\nlearner:$6$hidden:19000:0:99999:7:::\n', mode: 'rw-------' },
+        'os-release': 'NAME="ShellPath Linux"\nVERSION="1.0"\n',
+      },
+      var: { log: { syslog: SYSLOG } },
+      tmp: { __dir: true, mode: 'rwxrwxrwx', children: {} },
+      usr: { bin: {}, share: {} },
+      root: { __dir: true, mode: 'rwx------', children: { 'root-only.txt': 'Only root can read this.\n' } },
+    };
+    return merge(spec, extraRoot || {});
+  }
+
+  /* ---------- Check helpers ---------- */
+
+  const norm = (p, sh) => sh.fs.norm(p, sh.cwd);
+  const ranAny = (name, pred) => (c) => c.cmds.some((x) => x.name === name && (!pred || pred(x.args, c)));
+  const ran = (name, pred) => (c) => c.code === 0 && ranAny(name, pred)(c);
+  const argEnds = (s) => (args) => args.some((a) => a.replace(/\/$/, '').endsWith(s));
+  const hasFlag = (letter) => (args) => args.some((a) => /^-[a-zA-Z]+$/.test(a) && a.includes(letter));
+  const cwdIs = (p) => (c) => c.sh.cwd === p;
+  const node = (c, p) => c.sh.fs.get(c.sh.fs.norm(p, HOME));
+  const exists = (p) => (c) => !!node(c, p);
+  const gone = (p) => (c) => !node(c, p);
+  const isDir = (p) => (c) => { const n = node(c, p); return !!n && n.type === 'dir'; };
+  const fileHas = (p, ...words) => (c) => { const n = node(c, p); return !!n && n.type === 'file' && words.every((w) => n.content.toLowerCase().includes(w.toLowerCase())); };
+  const outHas = (s) => (c) => c.out.toLowerCase().includes(s.toLowerCase());
+  const piped = (...names) => (c) => c.line.includes('|') && names.every((n) => c.cmds.some((x) => x.name === n));
+  const and = (...fs) => (c) => fs.every((f) => f(c));
+  const countIs = (n) => (args) => {
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i];
+      if (a === '-n' && parseInt(args[i + 1], 10) === n) return true;
+      if (a === '-n' + n || a === '-' + n) return true;
+    }
+    return false;
+  };
+  const dirCount = (p, re) => (c) => { const n = node(c, p); return n && n.type === 'dir' ? Object.keys(n.children).filter((k) => re.test(k)).length : 0; };
+
+  /* ---------- Access log for the detective challenge ---------- */
+  const ACCESS = (() => {
+    const rows = [
+      ['198.51.100.23', '/', 200], ['203.0.113.7', '/login', 200], ['192.0.2.44', '/about', 200],
+      ['203.0.113.7', '/admin', 404], ['203.0.113.7', '/wp-admin', 404], ['198.51.100.8', '/', 200],
+      ['192.0.2.44', '/shop', 200], ['203.0.113.7', '/.env', 404], ['198.51.100.23', '/blog', 200],
+      ['203.0.113.7', '/backup.zip', 404], ['198.51.100.23', '/old-page', 404], ['192.0.2.44', '/contact', 200],
+      ['203.0.113.7', '/admin/login', 404], ['198.51.100.8', '/shop', 200], ['203.0.113.7', '/login', 401],
+      ['198.51.100.23', '/about', 200], ['192.0.2.44', '/', 200], ['203.0.113.7', '/login', 401],
+      ['198.51.100.8', '/blog', 200], ['203.0.113.7', '/login', 200], ['198.51.100.23', '/shop', 200],
+    ];
+    return rows.map(([ip, path, st], i) => `${ip} - - [12/Nov/2026:10:${String(i * 2 + 1).padStart(2, '0')}:07] "GET ${path} HTTP/1.1" ${st}`).join('\n') + '\n';
+  })();
+  const ACCESS_404 = ACCESS.split('\n').filter((l) => / 404$/.test(l)).length; // 7
+  const TOP_IP = '203.0.113.7';
+
+  const CLUES = Array.from({ length: 200 }, (_, i) => `line ${i + 1}: nothing to see here, keep scrolling...`).join('\n') +
+    '\nCLUE 2: the next clue is in the hidden directory /tmp/.vault, in a file called code.txt\n';
+
+  const LAUNCH = '#!/bin/bash\n# Rocket launcher. Needs fuel.txt in this directory.\necho "Checking fuel..."\ncat fuel.txt\necho "3... 2... 1... LIFTOFF!"\n';
+
+  /* ---------- Units ---------- */
+
+  const UNITS = [
+    {
+      id: 'u1', title: 'First Steps', color: 'u1',
+      desc: 'Meet the terminal and type your first commands.',
+      cmds: ['whoami', 'echo', 'pwd', 'ls', 'clear'],
+      lessons: [
+        {
+          id: 'u1l1', title: 'Hello, terminal', world: () => world(),
+          steps: [
+            { type: 'learn', title: 'This is a terminal', body: '<p>A <b>terminal</b> is a window where you control the computer by typing instead of clicking. You type a <b>command</b>, press <kbd>Enter</kbd>, and the computer replies with text.</p><p>Programmers, scientists and system administrators use it every day because it is fast and precise. You are going to learn it one small step at a time.</p>' },
+            { type: 'learn', title: 'Reading the prompt', body: '<p>When the terminal is ready for you, it shows a <b>prompt</b>. Yours looks like this:</p>', example: 'learner@shellpath:~$', explainParts: [['learner', 'your username'], ['shellpath', 'the computer\'s name'], ['~', 'where you are: your home folder'], ['$', 'ready for your command']] },
+            { type: 'quiz', q: 'In the prompt <code>learner@shellpath:~$</code>, what is <code>learner</code>?', choices: ['Your username', 'The computer\'s name', 'A command', 'A folder'], answer: 0, explain: 'The part before the @ is the user you are logged in as.' },
+            { type: 'task', goal: 'Ask the computer who you are. Type <code>whoami</code> and press <kbd>Enter</kbd>.', check: ran('whoami'), hint: 'Type the letters w h o a m i with no spaces, then press Enter.', answer: 'whoami' },
+            { type: 'learn', title: 'Commands and arguments', body: '<p>Most commands take extra words called <b>arguments</b>. They tell the command what to work on.</p><p>In <code>echo hello there</code>, <code>echo</code> is the command and <code>hello</code> and <code>there</code> are arguments. <code>echo</code> simply prints its arguments back to you.</p>' },
+            { type: 'task', goal: 'Make the computer say hello. Run <code>echo hello</code>.', check: ran('echo', (a) => a.join(' ').toLowerCase().includes('hello')), hint: 'Type echo, a space, then hello.', answer: 'echo hello' },
+            { type: 'fill', q: 'Type the command that prints the words <b>I love Linux</b>.', answers: ['echo I love Linux'] },
+            { type: 'task', goal: 'The screen is getting busy. Run <code>clear</code> to wipe it. You can also press <kbd>Ctrl</kbd>+<kbd>L</kbd>.', check: ran('clear'), hint: 'Just type clear and press Enter.', answer: 'clear' },
+          ],
+        },
+        {
+          id: 'u1l2', title: 'Where am I?', world: () => world(),
+          steps: [
+            { type: 'learn', title: 'Folders inside folders', body: '<p>Files in Linux live in folders, which Linux people call <b>directories</b>. Directories can hold other directories, so they form a tree.</p><p>The very top of the tree is called the <b>root</b> and is written as a single slash: <code>/</code>.</p>', example: '/\n├── etc\n├── home\n│   └── learner   ← you live here\n├── tmp\n└── var' },
+            { type: 'learn', title: 'pwd: print working directory', body: '<p>The directory you are in right now is your <b>working directory</b>. The <code>pwd</code> command prints it.</p>' },
+            { type: 'task', goal: 'Find out where you are. Run <code>pwd</code>.', check: ran('pwd'), hint: 'Three letters: p w d.', answer: 'pwd' },
+            { type: 'quiz', q: 'What did <code>pwd</code> print?', choices: ['/home/learner', '/', '/learner/home', 'learner@shellpath'], answer: 0, explain: '/home/learner is your home directory. The ~ in the prompt is short for it.' },
+            { type: 'learn', title: 'ls: list', body: '<p><code>ls</code> lists what is inside a directory. Directories show up in <span class="t-dir">blue</span> and ordinary files in white.</p>' },
+            { type: 'task', goal: 'See what is in your home directory. Run <code>ls</code>.', check: ran('ls'), hint: 'Lowercase L, then s.', answer: 'ls' },
+            { type: 'quiz', q: 'Which of these in your home directory is a <b>directory</b>?', choices: ['notes.txt', 'Documents', 'todo.txt', 'whoami'], answer: 1, explain: 'Documents was shown in blue, which marks a directory.' },
+            { type: 'task', goal: 'Peek inside a directory without going there. Run <code>ls Documents</code>.', check: ran('ls', argEnds('Documents')), hint: 'ls, a space, then the directory name. Capital D matters: Linux names are case-sensitive.', answer: 'ls Documents' },
+          ],
+        },
+        {
+          id: 'u1c', title: 'Look around', challenge: true, world: () => world(),
+          story: 'A friend just gave you an account on their Linux machine. Have a look around before you touch anything.',
+          goals: [
+            { text: 'Print your username', check: ran('whoami') },
+            { text: 'Print the directory you are in', check: ran('pwd') },
+            { text: 'List what is inside <code>Pictures</code>', check: ran('ls', argEnds('Pictures')) },
+            { text: 'List what is inside <code>projects</code>', check: ran('ls', argEnds('projects')) },
+          ],
+          hints: ['whoami tells you your username.', 'pwd prints the working directory.', 'ls followed by a directory name lists that directory: ls Pictures'],
+        },
+      ],
+    },
+
+    {
+      id: 'u2', title: 'Getting Around', color: 'u2',
+      desc: 'Move between directories and learn how paths work.',
+      cmds: ['cd', '..', '~', '/', 'ls -a', 'ls -l'],
+      lessons: [
+        {
+          id: 'u2l1', title: 'Changing directories', world: () => world(),
+          steps: [
+            { type: 'learn', title: 'cd: change directory', body: '<p><code>cd</code> moves you into another directory. <code>cd Documents</code> takes you into Documents.</p><p>Watch the prompt: the <code>~</code> will change to <code>~/Documents</code>.</p>' },
+            { type: 'task', goal: 'Move into your Documents directory.', check: cwdIs(HOME + '/Documents'), hint: 'cd, a space, then Documents.', answer: 'cd Documents' },
+            { type: 'task', goal: 'Now list what is in here.', check: and(ran('ls'), cwdIs(HOME + '/Documents')), hint: 'You know this one: two letters.', answer: 'ls' },
+            { type: 'learn', title: 'Going back up', body: '<p>Two dots, <code>..</code>, always mean <b>the directory above this one</b> (its parent).</p><p><code>cd ..</code> moves you up one level.</p>' },
+            { type: 'task', goal: 'Go back up to your home directory with <code>cd ..</code>', check: cwdIs(HOME), hint: 'cd, a space, then two dots.', answer: 'cd ..' },
+            { type: 'quiz', q: 'You are in <code>/home/learner/Documents/recipes</code>. Where does <code>cd ..</code> take you?', choices: ['/home/learner/Documents', '/home/learner', '/', 'Nowhere, it is an error'], answer: 0 },
+            { type: 'learn', title: 'Several steps at once', body: '<p>You can go through several directories in one go by joining their names with <code>/</code>:</p>', example: 'cd Documents/recipes' },
+            { type: 'task', goal: 'Go straight into <code>Documents/recipes</code> with one command.', check: cwdIs(HOME + '/Documents/recipes'), hint: 'cd Documents/recipes', answer: 'cd Documents/recipes' },
+            { type: 'learn', title: 'There is no place like home', body: '<p>Lost? <code>cd</code> on its own always takes you home. So does <code>cd ~</code>, because <code>~</code> is short for your home directory.</p>' },
+            { type: 'task', goal: 'Go home in one command.', check: and(ranAny('cd'), cwdIs(HOME)), hint: 'Just type cd and press Enter.', answer: 'cd' },
+          ],
+        },
+        {
+          id: 'u2l2', title: 'Paths', world: () => world(),
+          steps: [
+            { type: 'learn', title: 'Two kinds of path', body: '<p>A <b>path</b> is the address of a file or directory.</p><ul><li>An <b>absolute path</b> starts with <code>/</code> and works from anywhere: <code>/home/learner/Documents</code></li><li>A <b>relative path</b> starts from where you are now: <code>Documents</code> or <code>../Pictures</code></li></ul>' },
+            { type: 'quiz', q: 'Which of these is an <b>absolute</b> path?', choices: ['/etc/hostname', 'Documents/letter.txt', '../Pictures', 'recipes'], answer: 0, explain: 'Absolute paths begin with /, the root of the tree.' },
+            { type: 'task', goal: 'Jump to the system settings directory using its absolute path: <code>cd /etc</code>', check: cwdIs('/etc'), hint: 'cd /etc', answer: 'cd /etc' },
+            { type: 'task', goal: 'List what is in <code>/etc</code>.', check: and(ran('ls'), cwdIs('/etc')), hint: 'ls', answer: 'ls' },
+            { type: 'task', goal: 'Without moving, list the log files in <code>/var/log</code>.', check: ran('ls', argEnds('/var/log')), hint: 'Give ls the absolute path.', answer: 'ls /var/log' },
+            { type: 'task', goal: 'Go to your Pictures directory with one command, from right here.', check: cwdIs(HOME + '/Pictures'), hint: 'Start the path with ~ or /home/learner.', answer: 'cd ~/Pictures' },
+            { type: 'quiz', q: 'You are in <code>/home/learner/Pictures</code>. Which command takes you to <code>/home/learner/Documents</code>?', choices: ['cd ../Documents', 'cd Documents', 'cd /Documents', 'cd ..Documents'], answer: 0, explain: '.. goes up to /home/learner, then /Documents goes down into Documents.' },
+            { type: 'fill', q: 'Type a command that takes you to the <b>root</b> directory, the very top of the tree.', answers: ['cd /'] },
+          ],
+        },
+        {
+          id: 'u2l3', title: 'Hidden files', world: () => world(),
+          steps: [
+            { type: 'learn', title: 'Options change behaviour', body: '<p>Commands accept <b>options</b> (also called flags) that start with a dash. They change what the command does.</p><p><code>ls -a</code> lists <b>all</b> files, including hidden ones.</p>' },
+            { type: 'task', goal: 'List everything in your home directory, hidden files included.', check: ran('ls', hasFlag('a')), hint: 'ls, a space, a dash, then a.', answer: 'ls -a' },
+            { type: 'learn', title: 'Dotfiles', body: '<p>Names that start with a dot, like <code>.bashrc</code>, are <b>hidden</b>. They usually hold settings, so they are kept out of the way.</p><p>You also saw <code>.</code> (this directory) and <code>..</code> (the parent).</p>' },
+            { type: 'quiz', q: 'Why didn\'t <code>.secret</code> show up with a plain <code>ls</code>?', choices: ['Names starting with a dot are hidden', 'The file is empty', 'It is a directory', 'You are not allowed to see it'], answer: 0 },
+            { type: 'task', goal: 'Now try the <b>long</b> listing: <code>ls -l</code>', check: ran('ls', hasFlag('l')), hint: 'That is a lowercase L, not the number one.', answer: 'ls -l' },
+            { type: 'learn', title: 'Reading ls -l', body: '<p>Each line of <code>ls -l</code> tells you a lot:</p>', example: 'drwxr-xr-x 1 learner learner  4096 Nov 12 09:41 Documents\n-rw-r--r-- 1 learner learner   146 Nov 12 09:41 notes.txt', explainParts: [['d or -', 'd means directory, - means file'], ['rwxr-xr-x', 'permissions (Unit 6)'], ['learner', 'who owns it'], ['146', 'size in bytes'], ['Nov 12 09:41', 'when it last changed']] },
+            { type: 'task', goal: 'Options can be combined. Run <code>ls -la</code> for a long listing of everything.', check: ran('ls', (a) => hasFlag('l')(a) && hasFlag('a')(a)), hint: 'ls -la is the same as ls -l -a.', answer: 'ls -la' },
+            { type: 'quiz', q: 'In <code>ls -l</code> output, what does a line starting with <code>d</code> mean?', choices: ['It is a directory', 'It was deleted', 'It is a document', 'It is disabled'], answer: 0 },
+          ],
+        },
+        {
+          id: 'u2c', title: 'The hidden attic', challenge: true,
+          world: () => world({
+            '.attic': {
+              'dust.txt': 'Achoo!\n',
+              boxes: {
+                'box-of-socks': { 'sock.txt': 'Just one sock. Where is the other one?\n' },
+                'box-of-letters': { 'letter-1942.txt': 'If you are reading this, you found the attic. Well done, explorer.\n' },
+                'box-of-cables': {},
+              },
+            },
+          }),
+          story: 'Rumour says there is a hidden attic somewhere in your home directory. Inside, among the boxes, is a box of old letters.',
+          ordered: true,
+          goals: [
+            { text: 'Go into the hidden attic', check: (c) => c.sh.cwd.startsWith(HOME + '/.attic') },
+            { text: 'Find the box of letters and go inside it', check: cwdIs(HOME + '/.attic/boxes/box-of-letters') },
+            { text: 'Print the full path of where you are', check: and(ran('pwd'), cwdIs(HOME + '/.attic/boxes/box-of-letters')) },
+            { text: 'Go back home', check: cwdIs(HOME) },
+          ],
+          hints: ['Hidden names start with a dot. Use ls -a to see them.', 'cd .attic, then look around with ls.', 'Remember, cd on its own takes you home.'],
+        },
+      ],
+    },
+
+    {
+      id: 'u3', title: 'Reading Files', color: 'u3',
+      desc: 'Look inside files with cat, head, tail and wc.',
+      cmds: ['cat', 'head', 'tail', 'wc', 'Tab'],
+      lessons: [
+        {
+          id: 'u3l1', title: 'cat', world: () => world(),
+          steps: [
+            { type: 'learn', title: 'cat: show a file', body: '<p><code>cat</code> prints a file\'s contents to the screen. The name is short for <b>concatenate</b>, because it can also join files together.</p>' },
+            { type: 'task', goal: 'Read your notes: <code>cat notes.txt</code>', check: ran('cat', argEnds('notes.txt')), hint: 'cat, a space, then notes.txt', answer: 'cat notes.txt' },
+            { type: 'task', goal: 'Read the letter in Documents without going there.', check: ran('cat', argEnds('letter.txt')), hint: 'Give cat the path: Documents/letter.txt', answer: 'cat Documents/letter.txt' },
+            { type: 'quiz', q: 'What does <code>cat todo.txt</code> do?', choices: ['Prints what is in todo.txt', 'Deletes todo.txt', 'Creates todo.txt', 'Opens todo.txt in an editor'], answer: 0 },
+            { type: 'learn', title: 'Tab saves typing', body: '<p>Typing long names is slow and easy to get wrong. Type the first few letters and press <kbd>Tab</kbd>: the terminal finishes the name for you.</p><p>If several names match, press <kbd>Tab</kbd> again to see them all.</p>', example: 'cat Doc⇥  →  cat Documents/' },
+            { type: 'task', goal: 'Use <kbd>Tab</kbd> to help you read <code>Documents/recipes/pancakes.txt</code>.', check: ran('cat', argEnds('pancakes.txt')), hint: 'Type cat Doc, press Tab, type re, press Tab, type p, press Tab.', answer: 'cat Documents/recipes/pancakes.txt' },
+            { type: 'task', goal: 'Join both recipes in one go: give <code>cat</code> two files.', check: ran('cat', (a) => a.filter((x) => /(pancakes|soup)\.txt$/.test(x)).length >= 2), hint: 'Put both paths after cat, separated by a space.', answer: 'cat Documents/recipes/pancakes.txt Documents/recipes/soup.txt' },
+          ],
+        },
+        {
+          id: 'u3l2', title: 'head and tail', world: () => world(),
+          steps: [
+            { type: 'learn', title: 'Long files', body: '<p>Some files have thousands of lines. Log files, where programs write down what they did, are like that.</p><p><code>head</code> shows the first 10 lines of a file. <code>tail</code> shows the last 10.</p>' },
+            { type: 'task', goal: 'Show the start of the system log, <code>/var/log/syslog</code>.', check: ran('head', argEnds('syslog')), hint: 'head /var/log/syslog', answer: 'head /var/log/syslog' },
+            { type: 'task', goal: 'Now show the end of the same file.', check: ran('tail', argEnds('syslog')), hint: 'Swap head for tail.', answer: 'tail /var/log/syslog' },
+            { type: 'learn', title: 'Choose how many', body: '<p>Add <code>-n</code> and a number to choose how many lines you get.</p>', example: 'tail -n 3 /var/log/syslog' },
+            { type: 'task', goal: 'Show only the <b>first 3</b> lines of <code>/var/log/syslog</code>.', check: ran('head', (a) => countIs(3)(a) && argEnds('syslog')(a)), hint: 'head -n 3 then the file.', answer: 'head -n 3 /var/log/syslog' },
+            { type: 'quiz', q: 'Logs add new lines at the bottom. Which command shows the <b>most recent</b> entries?', choices: ['tail', 'head', 'pwd', 'ls -a'], answer: 0 },
+            { type: 'fill', q: 'Type the command that shows the last 2 lines of <code>todo.txt</code>.', answers: ['tail -n 2 todo.txt', 'tail -2 todo.txt', 'tail -n2 todo.txt'] },
+          ],
+        },
+        {
+          id: 'u3l3', title: 'Counting with wc', world: () => world(),
+          steps: [
+            { type: 'learn', title: 'wc: word count', body: '<p><code>wc</code> counts the <b>lines</b>, <b>words</b> and <b>characters</b> in a file, in that order.</p>' },
+            { type: 'task', goal: 'Count everything in <code>todo.txt</code>.', check: ran('wc', argEnds('todo.txt')), hint: 'wc todo.txt', answer: 'wc todo.txt' },
+            { type: 'quiz', q: '<code>wc todo.txt</code> printed <code>5 15 86 todo.txt</code>. How many <b>lines</b> does it have?', choices: ['5', '15', '86', '1'], answer: 0, explain: 'Lines come first, then words, then characters.' },
+            { type: 'learn', title: 'Just the lines', body: '<p><code>wc -l</code> prints only the number of lines. It is one of the most used commands in Linux.</p>' },
+            { type: 'task', goal: 'Count the lines in <code>/var/log/syslog</code>.', check: ran('wc', (a) => hasFlag('l')(a) && argEnds('syslog')(a)), hint: 'wc -l /var/log/syslog', answer: 'wc -l /var/log/syslog' },
+            { type: 'quiz', q: 'How many lines does <code>/var/log/syslog</code> have?', choices: ['24', '10', '100', '3'], answer: 0 },
+          ],
+        },
+        {
+          id: 'u3c', title: 'Follow the clues', challenge: true,
+          world: () => world(
+            { 'clue1.txt': 'Good start, detective.\nThe next clue is on the very LAST line of /var/log/clues.log\nIt is a long file. You do not want to read all of it.\n' },
+            { var: { log: { 'clues.log': CLUES } }, tmp: { __dir: true, mode: 'rwxrwxrwx', children: { '.vault': { 'code.txt': 'CLUE 3: You made it! The password is: penguin\nSay it out loud with echo.\n' } } } },
+          ),
+          story: 'Someone left a trail of clues on this machine. The first one is in your home directory, in clue1.txt.',
+          ordered: true,
+          goals: [
+            { text: 'Read <code>clue1.txt</code>', check: ran('cat', argEnds('clue1.txt')) },
+            { text: 'Read the last line of <code>/var/log/clues.log</code>', check: (c) => c.code === 0 && ranAny('tail', argEnds('clues.log'))(c) },
+            { text: 'Open the file the second clue points to', check: ran('cat', argEnds('code.txt')) },
+            { text: 'Say the password with <code>echo</code>', check: ran('echo', (a) => a.join(' ').toLowerCase().includes('penguin')) },
+          ],
+          hints: ['cat clue1.txt', 'tail shows the end of a file. tail -n 1 shows just the last line.', 'Hidden directories start with a dot. Use the full path: cat /tmp/.vault/code.txt'],
+        },
+      ],
+    },
+
+    {
+      id: 'u4', title: 'Making Things', color: 'u4',
+      desc: 'Create, copy, move and delete files and directories.',
+      cmds: ['mkdir', 'touch', '>', '>>', 'cp', 'mv', 'rm', '*'],
+      lessons: [
+        {
+          id: 'u4l1', title: 'mkdir and touch', world: () => world(),
+          steps: [
+            { type: 'learn', title: 'mkdir: make directory', body: '<p><code>mkdir</code> makes a new, empty directory.</p>' },
+            { type: 'task', goal: 'Make a directory called <code>games</code>.', check: isDir(HOME + '/games'), hint: 'mkdir games', answer: 'mkdir games' },
+            { type: 'learn', title: 'touch: make an empty file', body: '<p><code>touch</code> creates an empty file. If the file already exists, it only updates the time it was last changed.</p>' },
+            { type: 'task', goal: 'Create an empty file called <code>chess.txt</code> inside <code>games</code>.', check: exists(HOME + '/games/chess.txt'), hint: 'touch games/chess.txt', answer: 'touch games/chess.txt' },
+            { type: 'task', goal: 'Check it worked: list the <code>games</code> directory.', check: ran('ls', argEnds('games')), hint: 'ls games', answer: 'ls games' },
+            { type: 'learn', title: 'Many levels at once', body: '<p>Need directories inside directories? <code>mkdir -p</code> makes every missing directory along the path.</p>', example: 'mkdir -p school/2026/maths' },
+            { type: 'task', goal: 'Make <code>school/2026/maths</code> in one command.', check: isDir(HOME + '/school/2026/maths'), hint: 'mkdir -p school/2026/maths', answer: 'mkdir -p school/2026/maths' },
+            { type: 'quiz', q: 'What does <code>touch notes.txt</code> do when <code>notes.txt</code> already exists?', choices: ['Updates its time and keeps the contents', 'Empties the file', 'Shows an error', 'Makes a copy'], answer: 0 },
+            { type: 'learn', title: 'Spaces in names', body: '<p>Spaces separate arguments, so <code>mkdir my games</code> makes <b>two</b> directories: <code>my</code> and <code>games</code>.</p><p>Use quotes, <code>mkdir "my games"</code>, or better, avoid spaces: <code>my-games</code>.</p>' },
+            { type: 'quiz', q: 'How many directories does <code>mkdir red blue green</code> create?', choices: ['3', '1', '0, it is an error', '2'], answer: 0 },
+          ],
+        },
+        {
+          id: 'u4l2', title: 'Writing with echo', world: () => world(),
+          steps: [
+            { type: 'learn', title: '> sends output to a file', body: '<p>Normally a command prints to the screen. Add <code>&gt;</code> and a file name, and the output goes into that file instead.</p><p><code>echo milk &gt; shopping.txt</code> creates <code>shopping.txt</code> containing <code>milk</code>.</p><p class="warn"><code>&gt;</code> <b>replaces</b> whatever was in the file before.</p>' },
+            { type: 'task', goal: 'Start a shopping list: put <code>milk</code> into <code>shopping.txt</code>.', check: fileHas(HOME + '/shopping.txt', 'milk'), hint: 'echo milk > shopping.txt', answer: 'echo milk > shopping.txt' },
+            { type: 'learn', title: '>> adds to the end', body: '<p><code>&gt;&gt;</code> appends: it adds the output to the end of the file and keeps what was already there.</p>' },
+            { type: 'task', goal: 'Add <code>eggs</code> to the end of <code>shopping.txt</code>.', check: fileHas(HOME + '/shopping.txt', 'milk', 'eggs'), hint: 'echo eggs >> shopping.txt (two arrows!)', answer: 'echo eggs >> shopping.txt' },
+            { type: 'task', goal: 'Read your shopping list.', check: ran('cat', argEnds('shopping.txt')), hint: 'cat shopping.txt', answer: 'cat shopping.txt' },
+            { type: 'quiz', q: '<code>shopping.txt</code> contains milk and eggs. You run <code>echo bread &gt; shopping.txt</code>. What is in the file now?', choices: ['Only bread', 'milk, eggs and bread', 'milk and eggs', 'Nothing'], answer: 0, explain: 'A single > replaces the whole file.' },
+            { type: 'task', goal: 'Any command\'s output can go to a file. Save a list of your home directory into <code>files.txt</code>.', check: fileHas(HOME + '/files.txt', 'notes.txt'), hint: 'ls > files.txt', answer: 'ls > files.txt' },
+            { type: 'fill', q: 'Type the command that adds the line <b>call mum</b> to the end of <code>todo.txt</code>.', answers: ['echo call mum >> todo.txt'] },
+          ],
+        },
+        {
+          id: 'u4l3', title: 'Copy, move, rename', world: () => world(),
+          steps: [
+            { type: 'learn', title: 'cp: copy', body: '<p><code>cp SOURCE DESTINATION</code> copies a file.</p>', example: 'cp notes.txt notes-backup.txt' },
+            { type: 'task', goal: 'Make a backup copy of <code>notes.txt</code> called <code>notes-backup.txt</code>.', check: and(exists(HOME + '/notes.txt'), exists(HOME + '/notes-backup.txt')), hint: 'cp notes.txt notes-backup.txt', answer: 'cp notes.txt notes-backup.txt' },
+            { type: 'learn', title: 'mv: move and rename', body: '<p><code>mv</code> moves a file. If you "move" a file to a new name in the same place, you have renamed it. Linux has no separate rename command.</p>' },
+            { type: 'task', goal: 'Rename <code>notes-backup.txt</code> to <code>old-notes.txt</code>.', check: and(exists(HOME + '/old-notes.txt'), gone(HOME + '/notes-backup.txt')), hint: 'mv notes-backup.txt old-notes.txt', answer: 'mv notes-backup.txt old-notes.txt' },
+            { type: 'task', goal: 'Move <code>old-notes.txt</code> into the <code>Documents</code> directory.', check: and(exists(HOME + '/Documents/old-notes.txt'), gone(HOME + '/old-notes.txt')), hint: 'When the destination is a directory, the file goes inside it.', answer: 'mv old-notes.txt Documents' },
+            { type: 'learn', title: 'Wildcards', body: '<p>The star <code>*</code> matches any characters. <code>*.jpg</code> means "every name ending in .jpg".</p><p>The shell swaps the pattern for the matching names before the command runs, so it works with any command.</p>', example: 'ls Pictures/*.jpg\nPictures/cat.jpg  Pictures/mountain.jpg' },
+            { type: 'quiz', q: 'Which names does <code>*.txt</code> match?', choices: ['notes.txt and todo.txt', 'Only a file literally called *.txt', 'txt.md', 'Every file'], answer: 0 },
+            { type: 'task', goal: 'Copy every <code>.txt</code> file in your home directory into <code>Documents</code> with one command.', check: and(exists(HOME + '/Documents/notes.txt'), exists(HOME + '/Documents/todo.txt')), hint: 'cp *.txt Documents', answer: 'cp *.txt Documents' },
+            { type: 'learn', title: 'Copying directories', body: '<p>To copy a directory and everything in it, add <code>-r</code> (recursive).</p>' },
+            { type: 'task', goal: 'Copy the <code>projects</code> directory to <code>projects-copy</code>.', check: isDir(HOME + '/projects-copy/website'), hint: 'cp -r projects projects-copy', answer: 'cp -r projects projects-copy' },
+          ],
+        },
+        {
+          id: 'u4l4', title: 'Deleting',
+          world: () => world({ 'junk.txt': 'nothing useful\n', 'old-stuff': { 'a.txt': 'old\n', 'b.txt': 'older\n' }, 'empty-box': {} }),
+          steps: [
+            { type: 'learn', title: 'rm: remove', body: '<p><code>rm</code> removes files.</p><p class="warn">There is no recycle bin. Once a file is removed, it is gone. Read the command again before you press Enter.</p>' },
+            { type: 'task', goal: 'Delete <code>junk.txt</code>.', check: gone(HOME + '/junk.txt'), hint: 'rm junk.txt', answer: 'rm junk.txt' },
+            { type: 'learn', title: 'rmdir: remove an empty directory', body: '<p><code>rmdir</code> removes a directory, but only if it is empty. That makes it a safe choice.</p>' },
+            { type: 'task', goal: 'Remove the empty directory <code>empty-box</code>.', check: gone(HOME + '/empty-box'), hint: 'rmdir empty-box', answer: 'rmdir empty-box' },
+            { type: 'task', goal: 'Now try <code>rmdir old-stuff</code>. It has files in it, so expect an error. That is fine!', check: ranAny('rmdir', argEnds('old-stuff')), hint: 'rmdir old-stuff', answer: 'rmdir old-stuff' },
+            { type: 'learn', title: 'rm -r', body: '<p><code>rm -r</code> removes a directory <b>and everything inside it</b>. Powerful, so double-check the name.</p>' },
+            { type: 'task', goal: 'Remove <code>old-stuff</code> and its contents.', check: gone(HOME + '/old-stuff'), hint: 'rm -r old-stuff', answer: 'rm -r old-stuff' },
+            { type: 'quiz', q: 'Which command deletes the directory <code>photos</code> and everything in it?', choices: ['rm -r photos', 'rmdir photos', 'rm photos', 'del photos'], answer: 0 },
+            { type: 'learn', title: 'A word of warning', body: '<p>You may see jokes online telling people to run <code>sudo rm -rf /</code>. It tries to delete the entire system.</p><p>Never run a command you do not understand, especially one from a stranger.</p>' },
+          ],
+        },
+        {
+          id: 'u4c', title: 'Tidy the downloads', challenge: true,
+          world: () => world({ Downloads: { 'IMG_001.jpg': '(image)\n', 'IMG_002.jpg': '(image)\n', 'IMG_003.jpg': '(image)\n', 'report.pdf': '(pdf)\n', 'invoice.pdf': '(pdf)\n', 'setup.tmp': '\n', 'cache.tmp': '\n', 'song.mp3': '(audio)\n' } }),
+          story: 'Your Downloads directory is a mess of photos, documents and leftover temporary files. Sort it out. You can do the goals in any order.',
+          ordered: false,
+          goals: [
+            { text: 'Create a directory <code>Downloads/photos</code>', check: isDir(HOME + '/Downloads/photos') },
+            { text: 'Move all three <code>.jpg</code> files into <code>photos</code>', check: (c) => dirCount(HOME + '/Downloads/photos', /\.jpg$/)(c) === 3 && dirCount(HOME + '/Downloads', /\.jpg$/)(c) === 0 },
+            { text: 'Put both <code>.pdf</code> files in a new <code>Downloads/documents</code> directory', check: (c) => dirCount(HOME + '/Downloads/documents', /\.pdf$/)(c) === 2 },
+            { text: 'Delete every <code>.tmp</code> file', check: (c) => isDir(HOME + '/Downloads')(c) && dirCount(HOME + '/Downloads', /\.tmp$/)(c) === 0 },
+            { text: 'Keep <code>song.mp3</code> safe', check: (c) => exists(HOME + '/Downloads/song.mp3')(c) && dirCount(HOME + '/Downloads', /\.tmp$/)(c) === 0 && dirCount(HOME + '/Downloads/documents', /\.pdf$/)(c) === 2 && dirCount(HOME + '/Downloads/photos', /\.jpg$/)(c) === 3 },
+          ],
+          hints: ['Start with cd Downloads so you can use short names.', 'Wildcards save typing: mv *.jpg photos', 'rm *.tmp deletes every name ending in .tmp. Check with ls first!'],
+        },
+      ],
+    },
+
+    {
+      id: 'u5', title: 'Search and Pipes', color: 'u5',
+      desc: 'Find text with grep, find files, and chain commands together.',
+      cmds: ['grep', '|', 'sort', 'uniq', 'find', 'cut'],
+      lessons: [
+        {
+          id: 'u5l1', title: 'grep', world: () => world(),
+          steps: [
+            { type: 'learn', title: 'grep: search inside files', body: '<p><code>grep WORD FILE</code> prints every line of the file that contains the word. Matches are highlighted.</p>', example: 'grep error /var/log/syslog' },
+            { type: 'task', goal: 'Find the lines in <code>/var/log/syslog</code> that contain <code>error</code>.', check: ran('grep', (a) => a.some((x) => /error/i.test(x)) && argEnds('syslog')(a)), hint: 'grep error /var/log/syslog', answer: 'grep error /var/log/syslog' },
+            { type: 'learn', title: 'Ignore case', body: '<p>grep cares about uppercase and lowercase: <code>error</code> and <code>ERROR</code> are different. The <code>-i</code> option ignores case.</p>' },
+            { type: 'task', goal: 'Search again for <code>error</code>, ignoring case. You should see more lines.', check: ran('grep', (a) => hasFlag('i')(a) && argEnds('syslog')(a)), hint: 'grep -i error /var/log/syslog', answer: 'grep -i error /var/log/syslog' },
+            { type: 'quiz', q: 'Which option makes grep ignore uppercase and lowercase?', choices: ['-i', '-c', '-n', '-l'], answer: 0 },
+            { type: 'learn', title: 'Count and number', body: '<p><code>-c</code> prints how many lines matched instead of the lines. <code>-n</code> adds line numbers in front of each match.</p>' },
+            { type: 'task', goal: 'Count how many lines in the syslog contain <code>disk</code>.', check: ran('grep', (a) => hasFlag('c')(a) && a.includes('disk')), hint: 'grep -c disk /var/log/syslog', answer: 'grep -c disk /var/log/syslog' },
+            { type: 'task', goal: 'Find which line of <code>todo.txt</code> mentions <code>coffee</code>, with its line number.', check: ran('grep', (a) => hasFlag('n')(a) && a.includes('coffee')), hint: 'grep -n coffee todo.txt', answer: 'grep -n coffee todo.txt' },
+          ],
+        },
+        {
+          id: 'u5l2', title: 'Pipes',
+          world: () => world({ 'fruit.txt': 'apple\nbanana\napple\ncherry\nbanana\napple\n' }),
+          steps: [
+            { type: 'learn', title: 'The pipe: |', body: '<p>The pipe symbol <code>|</code> takes the output of one command and feeds it into the next one. Small commands snap together like building blocks.</p>', example: 'ls | wc -l\n6', explainParts: [['ls', 'lists the names, one per line'], ['|', 'passes them along'], ['wc -l', 'counts the lines']] },
+            { type: 'task', goal: 'Count how many things are in your home directory: <code>ls | wc -l</code>', check: piped('ls', 'wc'), hint: 'On most keyboards | is Shift + backslash.', answer: 'ls | wc -l' },
+            { type: 'learn', title: 'sort', body: '<p><code>sort</code> puts lines in alphabetical order. <code>sort -r</code> reverses it, and <code>sort -n</code> sorts numbers properly.</p>' },
+            { type: 'task', goal: 'Show <code>todo.txt</code> in alphabetical order.', check: ran('sort'), hint: 'sort todo.txt', answer: 'sort todo.txt' },
+            { type: 'learn', title: 'uniq', body: '<p><code>uniq</code> removes repeated lines, but only when they are next to each other. That is why you usually <code>sort</code> first.</p><p><code>uniq -c</code> also counts how many times each line appeared.</p>' },
+            { type: 'task', goal: 'Count each fruit in <code>fruit.txt</code>: sort it, then pipe it into <code>uniq -c</code>.', check: and(piped('sort', 'uniq'), (c) => c.cmds.some((x) => x.name === 'uniq' && hasFlag('c')(x.args))), hint: 'sort fruit.txt | uniq -c', answer: 'sort fruit.txt | uniq -c' },
+            { type: 'quiz', q: 'In <code>grep error /var/log/syslog | wc -l</code>, what does <code>wc -l</code> count?', choices: ['The lines grep found', 'All lines in the syslog', 'How many times the letter e appears', 'The number of files'], answer: 0 },
+            { type: 'task', goal: 'Use a pipe to count how many syslog lines contain <code>hourly</code>.', check: and(piped('grep', 'wc'), (c) => c.cmds.some((x) => x.name === 'grep' && x.args.includes('hourly'))), hint: 'grep hourly /var/log/syslog | wc -l', answer: 'grep hourly /var/log/syslog | wc -l' },
+          ],
+        },
+        {
+          id: 'u5l3', title: 'find', world: () => world(),
+          steps: [
+            { type: 'learn', title: 'find: search for files', body: '<p><code>grep</code> searches <i>inside</i> files. <code>find</code> searches for files by <i>name</i>, looking through every directory below a starting point.</p>', example: 'find . -name letter.txt\n./Documents/letter.txt', explainParts: [['.', 'start here'], ['-name letter.txt', 'match this name']] },
+            { type: 'task', goal: 'Find where <code>soup.txt</code> is hiding, starting from your home directory.', check: ran('find', (a) => a.includes('-name') && a.includes('soup.txt')), hint: 'find . -name soup.txt', answer: 'find . -name soup.txt' },
+            { type: 'learn', title: 'Patterns need quotes', body: '<p>To find every <code>.txt</code> file, give find a pattern. Wrap it in quotes so the shell hands the <code>*</code> to find instead of expanding it first.</p>', example: 'find . -name "*.txt"' },
+            { type: 'task', goal: 'Find every <code>.txt</code> file under your home directory.', check: ran('find', (a) => a.includes('-name') && a.some((x) => x.includes('*'))), hint: 'find . -name "*.txt"', answer: 'find . -name "*.txt"' },
+            { type: 'learn', title: 'Only directories', body: '<p><code>-type d</code> finds only directories. <code>-type f</code> finds only files.</p>' },
+            { type: 'task', goal: 'List every directory under your home directory.', check: ran('find', (a) => a.includes('-type') && a.includes('d')), hint: 'find ~ -type d', answer: 'find ~ -type d' },
+            { type: 'quiz', q: 'Which command finds all <code>.md</code> files under <code>/home</code>?', choices: ['find /home -name "*.md"', 'grep .md /home', 'ls *.md /home', 'find -md /home'], answer: 0 },
+          ],
+        },
+        {
+          id: 'u5c', title: 'Log detective', challenge: true,
+          world: () => world({}, { var: { log: { 'access.log': ACCESS } } }),
+          story: 'Someone has been poking at your web server. Its log is <code>/var/log/access.log</code>. Each line starts with the visitor\'s IP address and ends with a status code: 200 means OK, 404 means "not found".',
+          ordered: true,
+          goals: [
+            { text: 'Show only the requests that got a <code>404</code>', check: ran('grep', (a) => a.includes('404')) },
+            { text: 'Count how many requests got a <code>404</code>', check: (c) => c.cmds.some((x) => x.args.includes('404')) && new RegExp('(^|\\s)' + ACCESS_404 + '(\\s|$)').test(c.out.trim()) },
+            { text: 'Find which IP address made the most requests', check: (c) => ranAny('uniq')(c) && c.out.includes(TOP_IP) },
+            { text: 'Save that IP address into <code>~/suspect.txt</code>', check: fileHas(HOME + '/suspect.txt', TOP_IP) },
+          ],
+          hints: ['grep 404 /var/log/access.log', 'Add -c to grep, or pipe into wc -l.', 'cut -d " " -f 1 FILE prints just the first word of each line. Then: | sort | uniq -c | sort -n', 'echo 203.0.113.7 > ~/suspect.txt (use the IP you found)'],
+        },
+      ],
+    },
+
+    {
+      id: 'u6', title: 'Permissions and Power', color: 'u6',
+      desc: 'Who can read, write and run what, and how to use root safely.',
+      cmds: ['rwx', 'chmod', './', 'sudo'],
+      lessons: [
+        {
+          id: 'u6l1', title: 'Who can do what',
+          world: () => world({ 'hello.sh': '#!/bin/bash\necho "Hello from a script!"\nwhoami\n' }),
+          steps: [
+            { type: 'learn', title: 'Read, write, execute', body: '<p>Every file has <b>permissions</b>: who may <b>r</b>ead it, <b>w</b>rite (change) it, and e<b>x</b>ecute (run) it.</p><p><code>ls -l</code> shows them as nine letters, like <code>rwxr-xr-x</code>. A dash means "not allowed".</p>' },
+            { type: 'learn', title: 'Three groups of three', body: '<p>The nine letters are three groups:</p>', example: 'rw-  r--  r--', explainParts: [['rw-', 'the owner: read and write'], ['r--', 'the group: read only'], ['r--', 'everyone else: read only']] },
+            { type: 'task', goal: 'Look at the permissions on the files in your home directory.', check: ran('ls', hasFlag('l')), hint: 'ls -l', answer: 'ls -l' },
+            { type: 'quiz', q: 'A file shows <code>-rwxr-x---</code>. Can <b>everyone else</b> read it?', choices: ['No', 'Yes', 'Only on weekends', 'Only if it is a directory'], answer: 0, explain: 'The last group is ---, so everyone else can do nothing.' },
+            { type: 'quiz', q: 'What does the <code>x</code> permission allow for a file?', choices: ['Running it as a program', 'Deleting it', 'Hiding it', 'Copying it'], answer: 0 },
+            { type: 'task', goal: '<code>/etc/shadow</code> holds password data, so normal users are not allowed to read it. Try <code>cat /etc/shadow</code> and see what happens.', check: ranAny('cat', argEnds('shadow')), hint: 'cat /etc/shadow', answer: 'cat /etc/shadow' },
+          ],
+        },
+        {
+          id: 'u6l2', title: 'Running scripts',
+          world: () => world({ 'hello.sh': '#!/bin/bash\necho "Hello from a script!"\nwhoami\n', 'diary.txt': 'Dear diary, today I learned chmod.\n' }),
+          steps: [
+            { type: 'learn', title: 'Scripts', body: '<p>A <b>script</b> is a text file full of commands that run one after another. Script names often end in <code>.sh</code>.</p>' },
+            { type: 'task', goal: 'Read the script <code>hello.sh</code> to see what it does.', check: ran('cat', argEnds('hello.sh')), hint: 'cat hello.sh', answer: 'cat hello.sh' },
+            { type: 'task', goal: 'Run it with <code>./hello.sh</code>. The <code>./</code> means "the file right here". Expect an error!', check: ranAny('./hello.sh'), hint: 'Dot, slash, then the file name.', answer: './hello.sh' },
+            { type: 'learn', title: 'chmod +x', body: '<p>"Permission denied" means the file is not marked as executable. <code>chmod</code> changes permissions, and <code>chmod +x</code> adds the execute permission.</p>' },
+            { type: 'task', goal: 'Make <code>hello.sh</code> executable.', check: (c) => { const n = node(c, HOME + '/hello.sh'); return !!n && n.mode[2] === 'x'; }, hint: 'chmod +x hello.sh', answer: 'chmod +x hello.sh' },
+            { type: 'task', goal: 'Now run it again.', check: (c) => c.code === 0 && ranAny('./hello.sh')(c), hint: './hello.sh', answer: './hello.sh' },
+            { type: 'learn', title: 'Permissions as numbers', body: '<p>You will often see permissions written as three digits, one for each group. Add up: <b>r = 4</b>, <b>w = 2</b>, <b>x = 1</b>.</p>', example: '7 = 4+2+1 = rwx\n6 = 4+2   = rw-\n5 = 4+1   = r-x\n4 = 4     = r--\n0         = ---\n\nchmod 755 file  →  rwxr-xr-x' },
+            { type: 'quiz', q: 'What permissions does <code>chmod 600 diary.txt</code> give?', choices: ['rw-------', 'rwxrwxrwx', 'r--------', 'rw-rw-rw-'], answer: 0, explain: '6 = rw- for the owner, 0 = --- for the group and everyone else.' },
+            { type: 'task', goal: 'Make <code>diary.txt</code> private: only you can read and write it.', check: (c) => { const n = node(c, HOME + '/diary.txt'); return !!n && n.mode === 'rw-------'; }, hint: 'chmod 600 diary.txt', answer: 'chmod 600 diary.txt' },
+          ],
+        },
+        {
+          id: 'u6l3', title: 'sudo', world: () => world(),
+          steps: [
+            { type: 'learn', title: 'Meet root', body: '<p>Every Linux system has one all-powerful user called <b>root</b>. System files, such as those in <code>/etc</code>, belong to root, so ordinary users cannot change them. This protects the system from mistakes.</p>' },
+            { type: 'task', goal: 'Try to create a file in <code>/etc</code>: <code>touch /etc/motd</code>. It will be refused.', check: ranAny('touch', (a) => a.some((x) => x.startsWith('/etc'))), hint: 'touch /etc/motd', answer: 'touch /etc/motd' },
+            { type: 'learn', title: 'sudo: superuser do', body: '<p>Put <code>sudo</code> in front of a command to run just that one command as root. On a real system it asks for your password first.</p><p class="warn">Root can break anything. Only use sudo when a task really needs it.</p>' },
+            { type: 'task', goal: 'See who you become with sudo: <code>sudo whoami</code>', check: and(ran('sudo'), outHas('root')), hint: 'sudo whoami', answer: 'sudo whoami' },
+            { type: 'task', goal: 'Now create <code>/etc/motd</code> as root.', check: exists('/etc/motd'), hint: 'sudo touch /etc/motd', answer: 'sudo touch /etc/motd' },
+            { type: 'quiz', q: 'When should you use <code>sudo</code>?', choices: ['Only when a task needs admin rights', 'Before every command', 'Never', 'To make commands run faster'], answer: 0 },
+          ],
+        },
+        {
+          id: 'u6c', title: 'Launch day', challenge: true,
+          world: () => world({ rocket: { 'launch.sh': { __file: LAUNCH, mode: 'rw-r--r--' }, 'checklist.txt': 'LAUNCH CHECKLIST\n1. Fuel up: fuel.txt must contain the word full\n2. Make launch.sh executable\n3. Run launch.sh\n' } }),
+          story: 'The rocket in <code>~/rocket</code> is ready to fly, but nobody finished the launch checklist. Everything you have learned comes together here.',
+          ordered: true,
+          goals: [
+            { text: 'Go into the <code>rocket</code> directory', check: (c) => c.sh.cwd.startsWith(HOME + '/rocket') },
+            { text: 'Read the checklist', check: ran('cat', argEnds('checklist.txt')) },
+            { text: 'Create <code>fuel.txt</code> containing the word <code>full</code>', check: fileHas(HOME + '/rocket/fuel.txt', 'full') },
+            { text: 'Make <code>launch.sh</code> executable', check: (c) => { const n = node(c, HOME + '/rocket/launch.sh'); return !!n && n.mode[2] === 'x'; } },
+            { text: 'Launch!', check: (c) => c.code === 0 && c.out.includes('LIFTOFF') },
+          ],
+          hints: ['cd rocket, then cat checklist.txt', 'echo full > fuel.txt', 'chmod +x launch.sh, then ./launch.sh'],
+        },
+      ],
+    },
+  ];
+
+  global.ShellPathCourse = { UNITS, HOME };
+})(typeof window !== 'undefined' ? window : globalThis);
