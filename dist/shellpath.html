@@ -2204,8 +2204,23 @@ pre.out { white-space: pre-wrap; font: inherit; }
     if (!isTouch()) setTimeout(() => inp.focus({ preventScroll: true }), 30);
   }
 
+  /* Snapshot the files at the start of a hands-on step so a typo can be undone. */
+  const cloneTree = (n) => (typeof structuredClone === 'function' ? structuredClone(n) : JSON.parse(JSON.stringify(n)));
+  function takeSnapshot() {
+    const sh = L.shell;
+    L.snap = { root: cloneTree(sh.fs.root), cwd: sh.cwd, oldpwd: sh.oldpwd };
+  }
+  function resetFiles() {
+    const sh = L.shell;
+    sh.fs.root = cloneTree(L.snap.root); sh.cwd = L.snap.cwd; sh.oldpwd = L.snap.oldpwd;
+    L.term.print('<span class="t-dim"># files and directories reset to how they were at the start of this step</span>');
+    L.term.update(); L.term.scroll(); L.term.focus();
+  }
+  const resetBtn = '<button class="linkbtn" id="reset-files">reset files for this step</button>';
+
   /* task */
   function drawTask(st, s) {
+    takeSnapshot(); L.nudge = null;
     st.innerHTML = `<span class="kind">YOUR TURN</span><h1>${s.goal}</h1><div id="hint-area" class="block"></div><div id="term-slot"></div>`;
     document.getElementById('term-slot').appendChild(L.term.el);
     L.term.scroll(); L.term.focus();
@@ -2215,10 +2230,15 @@ pre.out { white-space: pre-wrap; font: inherit; }
   function drawHintArea(s) {
     const area = document.getElementById('hint-area'); if (!area) return;
     const lvl = L.hintLevel;
-    area.innerHTML = (L.nudge ? '<div class="hint"><span class="lbl">tip:</span> errors are normal. read the red text, it usually says what went wrong.</div>' : '') +
+    const NUDGE = {
+      error: 'errors are normal. read the red text, it usually says what went wrong.',
+      close: 'close! that ran, but did not finish the job. check the spelling, and use <code>ls</code> to see what changed.',
+    };
+    area.innerHTML = (L.nudge ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]} made a typo that changed a file? fix it with another command, or reset the files and try again.</div>` : '') +
       (lvl >= 1 ? `<div class="hint"><span class="lbl">hint:</span> ${esc(s.hint)}</div>` : '') +
       (lvl >= 2 ? `<div class="hint"><span class="lbl">type:</span> <code>${esc(s.answer)}</code></div>` : '') +
-      (lvl < 2 ? `<div class="hint-row"><button class="linkbtn" id="hint-btn">${lvl === 0 ? 'show a hint' : 'show me the answer'}</button></div>` : '');
+      `<div class="hint-row">${lvl < 2 ? `<button class="linkbtn" id="hint-btn">${lvl === 0 ? 'show a hint' : 'show me the answer'}</button>` : ''}${resetBtn}</div>`;
+    document.getElementById('reset-files').onclick = resetFiles;
     const hb = document.getElementById('hint-btn');
     if (hb) hb.onclick = () => { L.hintLevel++; if (L.hintLevel === 2) L.usedAnswer = true; drawHintArea(s); L.term.focus(); };
   }
@@ -2234,7 +2254,12 @@ pre.out { white-space: pre-wrap; font: inherit; }
         if (L.usedAnswer) { L.mistakes++; bumpMissed(s._id, 1); }
         setBar(praise(), 'ok', '', { label: 'continue', enabled: true, fn: next });
         focusPrimary();
-      } else if (ctx.code !== 0 && !L.nudge) { L.nudge = true; drawHintArea(s); }
+      } else {
+        // A failed command, or the right command with a typo in it (e.g. a misspelled file name).
+        const want = (s.answer || '').split(' ')[0];
+        const kind = ctx.code !== 0 ? 'error' : ctx.cmds.some((c) => c.name === want) ? 'close' : null;
+        if (kind && L.nudge !== kind) { L.nudge = kind; drawHintArea(s); }
+      }
     } else if (s.type === 'challenge') checkGoals(ctx);
   }
 
@@ -2244,6 +2269,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
     st.innerHTML = `<span class="kind">CAPTURE THE FLAG</span><h1>${esc(lesson.title)}</h1><p class="story">${lesson.story}</p>
       <ul class="goals" id="goals"></ul><div id="term-slot"></div><div id="ch-hints" class="block"></div>`;
     document.getElementById('term-slot').appendChild(L.term.el);
+    takeSnapshot();
     drawGoals(); drawChallengeHints();
     L.term.focus();
     setBar(lesson.ordered ? 'complete the goals in order' : 'complete the goals in any order', '', '', { label: 'continue', enabled: false, fn: next });
@@ -2259,7 +2285,8 @@ pre.out { white-space: pre-wrap; font: inherit; }
   function drawChallengeHints() {
     const h = L.lesson.hints || []; const lvl = L.hintLevel;
     document.getElementById('ch-hints').innerHTML = h.slice(0, lvl).map((t) => `<div class="hint"><span class="lbl">hint:</span> ${esc(t)}</div>`).join('') +
-      (lvl < h.length ? `<div class="hint-row"><button class="linkbtn" id="ch-hint">${lvl ? 'another hint' : 'stuck? show a hint'}</button></div>` : '');
+      `<div class="hint-row">${lvl < h.length ? `<button class="linkbtn" id="ch-hint">${lvl ? 'another hint' : 'stuck? show a hint'}</button>` : ''}${resetBtn.replace('for this step', 'to the start')}</div>`;
+    document.getElementById('reset-files').onclick = resetFiles;
     const b = document.getElementById('ch-hint'); if (b) b.onclick = () => { L.hintLevel++; drawChallengeHints(); L.term.focus(); };
   }
   function checkGoals(ctx) {
