@@ -262,6 +262,11 @@ pre.out { white-space: pre-wrap; font: inherit; }
   .checkbar-in .btn { width: 100%; text-align: center; }
   .hide-sm { display: none; }
 }
+/* iPhones zoom in on any text box smaller than 16px. On touch screens, make every line you
+   type into 16px (with its prompt, so they line up) to stop the zoom. */
+@media (pointer: coarse) {
+  .term-line, .fill, .cmdline, .line-input, .nano-text { font-size: 16px; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
