@@ -130,6 +130,9 @@
   };
   const hpHTML = () => { const h = Math.max(0, Math.min(MAX_HEARTS, S.hearts)); return `<span class="hp" aria-label="${h} of ${MAX_HEARTS} hearts">${'♥'.repeat(h)}<span class="off">${'♥'.repeat(MAX_HEARTS - h)}</span></span>`; };
   const isTouch = () => window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  // Move focus for keyboard users only. On phones, focusing a text box pops up the on-screen
+  // keyboard and focusing a button leaves a highlight on it, so there we wait for a tap.
+  const autoFocus = (el) => { if (el && !isTouch()) el.focus({ preventScroll: true }); };
 
   /* ---------- Wrapping command line ----------
      A plain <input> scrolls sideways when a command gets long. A real terminal wraps it onto the
@@ -308,7 +311,7 @@
     const log = document.getElementById('home-log');
     if (log) { log.innerHTML = homeLog.join(''); }
     const inp = document.getElementById('home-input');
-    if (inp) { inp.scrollIntoView({ block: 'nearest' }); if (!isTouch()) inp.focus({ preventScroll: true }); }
+    if (inp) { inp.scrollIntoView({ block: 'nearest' }); autoFocus(inp); }
   }
 
   function homeCommand(raw) {
@@ -474,7 +477,7 @@
       };
       const close = () => {
         wrap.remove(); this.body.hidden = false; this.editor = null; this.input.disabled = false;
-        this.update(); this.scroll(); this.input.focus({ preventScroll: true });
+        this.update(); this.scroll(); autoFocus(this.input);
         this.onRun({ line, cmds, code: 0, out: '', sh, editorSaved: didSave });
       };
       const askExit = () => {
@@ -487,7 +490,7 @@
         asking = false;
         if (a === 'y') { if (save()) close(); }
         else if (a === 'n') close();
-        else { setStatus(''); text.focus(); }
+        else { setStatus(''); autoFocus(text); }
       };
       const cutLine = () => {
         const v = text.value; const pos = text.selectionStart;
@@ -498,7 +501,7 @@
       const paste = () => { if (!clip) return; text.setRangeText(clip, text.selectionStart, text.selectionEnd, 'end'); refresh(); };
       const help = () => setStatus('Type your script. <b>^O</b> saves it, <b>^X</b> exits (it asks to save if you forgot). <b>^K</b> cuts a line, <b>^U</b> pastes it.');
       const act = { save, exit: askExit, cut: cutLine, paste, help };
-      wrap.querySelectorAll('.nano-keys button').forEach((b) => { b.onclick = () => { act[b.dataset.k](); text.focus(); }; });
+      wrap.querySelectorAll('.nano-keys button').forEach((b) => { b.onclick = () => { act[b.dataset.k](); autoFocus(text); }; });
       text.addEventListener('input', () => { refresh(); if (!asking && /New File|Read \d/.test(status.textContent)) setStatus(''); });
       text.addEventListener('keydown', (e) => {
         if (asking) {
@@ -517,7 +520,7 @@
       this.input.disabled = true;
       this.el.appendChild(wrap);
       this.editor = { text };
-      text.focus({ preventScroll: true });
+      autoFocus(text);
     }
   }
 
@@ -625,7 +628,7 @@
     document.getElementById('stay').onclick = stay;
     document.getElementById('leave').onclick = renderHome;
     L.keys = (e) => { if (e.key === 'y') renderHome(); if (e.key === 'n' || e.key === 'Escape') stay(); };
-    document.getElementById('stay').focus();
+    autoFocus(document.getElementById('stay'));
   }
 
   function setBar(head, kind, msg, btn) {
@@ -638,7 +641,12 @@
       <button class="btn ${kind === 'bad' ? 'bad' : ''}" id="primary" ${btn.enabled ? '' : 'disabled'}>${btn.label} <span class="enter">⏎</span></button>`;
     document.getElementById('primary').onclick = btn.fn;
   }
-  const focusPrimary = () => { const p = document.getElementById('primary'); if (p) p.focus({ preventScroll: true }); };
+  // After an answer is checked: keyboards jump to Continue; on phones, just put the keyboard
+  // away so the verdict and the Continue button are visible.
+  const focusPrimary = () => {
+    if (isTouch()) { const a = document.activeElement; if (a && (a.isContentEditable || a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) a.blur(); return; }
+    autoFocus(document.getElementById('primary'));
+  };
   const PRAISE = ['nice.', 'correct.', 'clean.', 'nailed it.', 'exit code 0.', 'l33t.', 'flawless.'];
   const praise = () => PRAISE[Math.floor(Math.random() * PRAISE.length)];
 
@@ -717,7 +725,7 @@
     const hintEl = document.getElementById('fill-hint');
     if (s.hint) {
       hintEl.innerHTML = '<button class="linkbtn" id="fh">show a hint</button>';
-      document.getElementById('fh').onclick = () => { hintEl.innerHTML = `<div class="hint"><span class="lbl">hint:</span> ${esc(s.hint)}</div>`; inp.focus(); };
+      document.getElementById('fh').onclick = () => { hintEl.innerHTML = `<div class="hint"><span class="lbl">hint:</span> ${esc(s.hint)}</div>`; autoFocus(inp); };
     }
     const LOOK = ['ls', 'pwd', 'tree', 'help', 'man', 'clear', 'whoami', 'history'];
     const check = () => {
@@ -727,7 +735,7 @@
       if (LOOK.includes(first) && !s.answers.some((x) => x.split(' ')[0] === first)) {
         document.getElementById('fill-note').innerHTML = `<div class="hint"><span class="lbl">no penalty:</span> good instinct, but this box only checks your answer, it can't run <code>${esc(first)}</code>. everything you need is in the question. type the command that does the job.</div>`;
         inp.value = '';
-        inp.focus();
+        autoFocus(inp);
         return;
       }
       L.answered++; inp.disabled = true; L.state = 'checked';
@@ -892,7 +900,7 @@
       <pre>${table}</pre>
       <div class="actions"><button class="btn" id="primary">continue <span class="enter">⏎</span></button></div></div></div>`;
     L = null;
-    const p = document.getElementById('primary'); p.onclick = renderHome; p.focus();
+    const p = document.getElementById('primary'); p.onclick = renderHome; autoFocus(p);
   }
 
   function renderNoHearts() {
@@ -905,7 +913,7 @@
       <div class="actions">${canPractice ? '<button class="btn" id="np-practice">practice for 1 hp</button>' : ''}<button class="btn bad" id="np-home">back to ~/course</button></div>
       </div></div>`;
     L = null;
-    const p = document.getElementById('np-practice'); if (p) { p.onclick = startPractice; p.focus(); }
+    const p = document.getElementById('np-practice'); if (p) { p.onclick = startPractice; autoFocus(p); }
     document.getElementById('np-home').onclick = renderHome;
   }
 
