@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const { Shell, stripMarks, COMMANDS, KEYWORDS } = window.ShellPathOS;
-  const { UNITS, HOME, VERSIONS, stepVersion, lessonVersion } = window.ShellPathCourse;
+  const { UNITS, HOME, VERSIONS, stepVersion, lessonVersion, gradeFill } = window.ShellPathCourse;
 
   const STORE = 'shellpath-progress-v1';
   const MAX_HEARTS = 5;
@@ -78,7 +78,8 @@
   const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
   const fileName = (l) => slug(l.title) + (l.challenge ? '.ctf' : '.sh');
   const unitDir = (u) => `unit_${String(UNITS.indexOf(u) + 1).padStart(2, '0')}`;
-  const isUnlocked = (id) => { const i = FLAT.findIndex((x) => x.lesson.id === id); return i === 0 || !!S.done[FLAT[i - 1].lesson.id]; };
+  // Open if already done (new lessons can be added before finished ones) or the one before it is done.
+  const isUnlocked = (id) => { const i = FLAT.findIndex((x) => x.lesson.id === id); return i === 0 || !!S.done[id] || !!S.done[FLAT[i - 1].lesson.id]; };
   const part2Unlocked = () => FLAT.filter((f) => f.unit.part !== 2).every((f) => S.done[f.lesson.id]);
   const currentId = () => { const x = FLAT.find((f) => !S.done[f.lesson.id]); return x ? x.lesson.id : null; };
   const doneCount = () => FLAT.filter((f) => S.done[f.lesson.id]).length;
@@ -708,13 +709,21 @@
   }
 
   /* fill */
-  function diagnose(input, s) {
+  // Explain a wrong typed answer: what kind of mistake it is, and what it would really do.
+  function diagnose(input, s, graded) {
     const first = input.trim().split(/\s+/)[0];
     const want = s.answers[0].split(' ')[0];
     const known = COMMANDS.includes(first) || KEYWORDS.includes(first) || /^[A-Za-z_]\w*=/.test(first);
-    if (!known) return `<code>${esc(first)}</code> is not a Linux command. `;
-    if (first !== want) return `<code>${esc(first)}</code> is a real command, but not the one for this job. `;
-    return 'right command, but the rest is a little off. ';
+    let msg;
+    if (!known) msg = `<code>${esc(first)}</code> is not a Linux command. `;
+    else if (first !== want) msg = `<code>${esc(first)}</code> is a real command, but not the one for this job. `;
+    else msg = 'right command, but it does something different. ';
+    const err = graded && graded.got && graded.got.err;
+    if (known && err) msg += `<br>if you ran it, you would get: <code>${esc(err.split('\n')[0])}</code><br>`;
+    if (/(^|\s)~/.test(input) && !s.answers.some((a) => a.includes('~'))) {
+      msg += ' remember: <code>~</code> means your home directory, <code>/home/learner</code>. a path that starts with <code>/</code> starts from the very top instead.<br>';
+    }
+    return msg;
   }
   function drawFill(st, s) {
     st.innerHTML = `${kindLabel(s, 'TYPE THE COMMAND')}<h1>${s.q}</h1>
@@ -739,11 +748,14 @@
         return;
       }
       L.answered++; inp.disabled = true; L.state = 'checked';
-      const ok = s.answers.some((a) => normCmd(a) === normCmd(inp.value));
+      const worldFn = s.from ? s.from.lesson.world : L.lesson && L.lesson.world;
+      let graded;
+      try { graded = gradeFill(s, inp.value, worldFn); } catch (e) { graded = { ok: s.answers.some((a) => normCmd(a) === normCmd(inp.value)) }; }
+      const ok = graded.ok;
       recordAnswer(s, ok);
       if (!ok) wrong(s);
       setBar(ok ? (s.review ? 'still in memory.' : praise()) : (L.practice ? 'not quite.' : 'not quite. -1 hp'), ok ? 'ok' : 'bad',
-        ok ? '' : diagnose(inp.value, s) + `one correct answer: <code>${esc(s.answers[0])}</code>`,
+        ok ? '' : diagnose(inp.value, s, graded) + `one correct answer: <code>${esc(s.answers[0])}</code>`,
         { label: 'continue', enabled: true, fn: ok ? next : afterWrongContinue });
       focusPrimary();
     };

@@ -12,7 +12,7 @@ const SOLUTIONS = {
   u2c: ['ls -a', 'cd .attic', 'ls boxes', 'cd boxes/box-of-letters', 'pwd', 'cd'],
   u3c: ['cat clue1.txt', 'tail -n 1 /var/log/clues.log', 'cat /tmp/.vault/code.txt', 'echo penguin'],
   u4c: ['cd Downloads', 'mkdir photos documents', 'mv *.jpg photos', 'mv *.pdf documents', 'rm *.tmp', 'ls'],
-  u5c: ['grep 404 /var/log/access.log', 'grep -c 404 /var/log/access.log',
+  u5c: ['grep 404 /var/log/access.log', 'grep -c 404 /var/log/access.log', 'cut -d " " -f 1 /var/log/access.log',
         'cut -d " " -f 1 /var/log/access.log | sort | uniq -c | sort -n', 'echo 203.0.113.7 > ~/suspect.txt'],
   u6c: ['cd rocket', 'cat checklist.txt', 'echo full > fuel.txt', 'chmod +x launch.sh', './launch.sh'],
 };
@@ -84,6 +84,32 @@ for (const f of ['js/lessons.js', 'js/app.js', 'js/shell.js', 'README.md']) {
   for (const m of text.matchAll(BRITISH)) {
     if (OK.has(m[0].toLowerCase())) continue;
     fails++; console.log(`FAIL ${f}: British spelling "${m[0]}"`);
+  }
+}
+// Typed answers: same result counts, a different result does not.
+{
+  const C = globalThis.ShellPathCourse; const w = () => C.helpers.world();
+  const cases = [
+    [['echo hello world'], 'echo "hello world."', true],
+    [['cd /var/log', 'cd /var/log/'], 'cd ~/var/log', false],
+    [['cd /var/log'], 'cd ../../var/log', true],
+    [['ls -la'], 'ls -al', true],
+    [['mkdir -pv a/b/c'], 'mkdir -v -p a/b/c', true],
+    [['tail -n 2 todo.txt'], 'tail -2 todo.txt', true],
+    [['echo I love Linux'], 'echo I love Windows', false],
+    [['echo I love Linux'], 'printf "I love Linux\\n"', false],
+    [['rm -r old'], 'rm -rf /', false],
+  ];
+  for (const [answers, input, want] of cases) {
+    const got = C.gradeFill({ answers }, input, w).ok;
+    if (got === want) passes++; else { fails++; console.log(`FAIL grading "${input}" (accepted: ${answers[0]}) gave ${got}, expected ${want}`); }
+  }
+  // The fruit question: sort -n also works in real Linux; sort -c only checks order, so it fails.
+  const pipes = UNITS.flatMap((u) => u.lessons).find((l) => l.id === 'u5l2');
+  const fruit = pipes.steps.find((st) => st.type === 'task' && /fruit\.txt/.test(st.goal));
+  for (const [cmd, want] of [['sort fruit.txt | uniq -c', true], ['sort -n fruit.txt | uniq -c', true], ['sort -c fruit.txt | uniq -c', false], ['cat fruit.txt | uniq -c', false]]) {
+    const ctx = run(new Shell(pipes.world(), HOME), cmd);
+    if (!!fruit.check(ctx) === want) passes++; else { fails++; console.log(`FAIL fruit check for "${cmd}" should be ${want}`); }
   }
 }
 // Every alternate version must have the same shape as the step it replaces.

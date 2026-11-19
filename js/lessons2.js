@@ -366,7 +366,7 @@
   const ALTS2 = {
     'u7l1#4': [
       Q('Which keys <b>exit</b> nano?', ['Ctrl+X', 'Ctrl+O', 'Ctrl+Q', 'Esc'], 0),
-      Q('In nano, what does <kbd>Ctrl</kbd>+<kbd>K</kbd> do?', ['Cuts the current line', 'Saves the file', 'Kills the terminal', 'Opens a new file'], 0),
+      Q('On a phone, how do you save in nano?', ['Tap the ^O Write Out button', 'Shake the phone', 'Tap the file name', 'You cannot save on a phone'], 0),
     ],
     'u7l1#5': [
       Q('What does <code>nano plan.txt</code> do if <code>plan.txt</code> does not exist yet?', ['Opens an empty file called plan.txt, created when you save', 'Shows an error', 'Creates a directory', 'Nothing'], 0),
@@ -386,7 +386,7 @@
     ],
     'u8l1#5': [
       Q('After <code>name=Ed</code>, what does <code>echo "Hi $name"</code> print?', ['Hi Ed', 'Hi $name', 'Hi', 'An error'], 0),
-      Q('What does <code>files=$(ls | wc -l)</code> do?', ['Stores the number of entries in this directory in files', 'Stores the text "ls | wc -l" in files', 'Lists the files', 'Shows an error'], 0),
+      Q('Which line stores the two words <b>big city</b> in a variable called <code>place</code>?', ['place="big city"', 'place=big city', 'place = "big city"', '$place="big city"'], 0, 'Quotes keep the two words together, and there are no spaces around =.'),
     ],
     'u8l2#5': [
       Q('A script runs <code>read city</code> and you type <b>Rome</b>. What is in <code>$city</code>?', ['Rome', 'city', 'Nothing', 'read'], 0),
@@ -426,7 +426,7 @@
     ],
     'u10l2#5': [
       Q('What does <code>echo $((10 / 3))</code> print?', ['3', '3.33', '10/3', '1'], 0, 'Bash math uses whole numbers, so it drops the remainder.'),
-      Q('What does <code>echo $((7 % 3))</code> print?', ['1', '2', '2.33', '7'], 0, '% gives the remainder.'),
+      Q('What does <code>echo $((2 + 3 * 4))</code> print?', ['14', '20', '2 + 3 * 4', '234'], 0, 'Multiplication happens before addition, like in math class.'),
     ],
     'u10l3#2': [
       Q('What does <code>while read line; do echo "$line"; done &lt; f.txt</code> print?', ['Every line of f.txt', 'Only the first line', 'The word line', 'Nothing'], 0),
@@ -449,7 +449,7 @@
       Q('What does <code>sed -i</code> do?', ['Edits the file itself instead of just printing', 'Ignores case', 'Shows line numbers', 'Inserts a line'], 0),
     ],
     'u12l3#5': [
-      Q("In <code>awk '{ print NF }'</code>, what is printed?", ['The number of columns on each line', 'The line number', 'The last column', 'Nothing'], 0),
+      Q('In awk, what is <code>$0</code>?', ['The whole line', 'The first column', 'The line number', 'Zero'], 0),
       Q('When does an awk <code>END</code> block run?', ['After the last line has been read', 'Before the first line', 'On every line', 'Only on errors'], 0),
     ],
   };

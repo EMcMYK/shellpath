@@ -19,11 +19,14 @@ Progress (XP, streak, hearts, finished lessons) is saved in the browser's localS
 
 ## What's inside
 
-- **Part 1, Linux basics:** 6 units and 24 lessons that unlock in order. Each unit ends with a sandbox challenge.
+- **Part 1, Linux basics:** 7 units and 28 lessons that unlock in order. Each unit ends with a sandbox challenge.
 - **Part 2, Bash scripting:** unlocks once Part 1 is done. 6 more units and 22 lessons: writing scripts in a
   built-in `nano` editor, variables and `read`, arguments, `if`/tests, loops, functions, `printf`, dates,
   and text processing with `sed` and `awk`. Script tasks are checked by running your script on a hidden
   copy of the machine with fresh inputs, so it has to really work.
+- **Typed answers are graded by result:** an answer counts if it matches, or if it uses the same
+  command and does exactly the same thing on a copy of the lesson's files (so `ls -al` counts for
+  `ls -la`). Wrong answers explain what the command would really do.
 - **Exercises:** short explanations, multiple-choice questions, "type the command" questions,
   and hands-on tasks in a live terminal. The game checks each task against the state of the
   simulated file system.
@@ -46,14 +49,15 @@ Progress (XP, streak, hearts, finished lessons) is saved in the browser's localS
 | 2 Getting Around | `cd` `..` `~` absolute/relative paths, `ls -a`, `ls -l` |
 | 3 Reading Files | `cat` `head` `tail` `wc`, Tab completion |
 | 4 Making Things | `mkdir` `touch` `>` `>>` `cp` `mv` `rm` `rmdir`, wildcards |
-| 5 Search and Pipes | `grep` `|` `sort` `uniq` `find` `cut` |
-| 6 Permissions and Power | `rwx`, `chmod`, running scripts, `sudo` |
-| 7 Your First Script | `nano`, `#!/bin/bash`, comments, `./script.sh`, `bash script.sh` |
-| 8 Variables and Input | `name=value`, quotes, `$(cmd)`, `read`, `$1`, `$#`, `$@` |
-| 9 Decisions | exit codes, `$?`, `&&`, `||`, `if`, `[ ]` tests, `else`, `elif`, `exit` |
-| 10 Loops | `for`, `{1..5}`, `$(( ))`, `while`, `while read line` |
-| 11 Real-World Scripts | functions, `local`, `printf`, `date +%F`, a backup tool |
-| 12 Text Processing | `sed` (`s///g`, `-n`, `-i`), `awk` (columns, `-F`, sums, arrays) |
+| 5 Options and Flags | parts of a command, short and long options, combining them, values, `--help`, everyday `-r` `-v` `-f` |
+| 6 Search and Pipes | `grep` `|` `sort` `uniq` `cut`, long chains, `find` |
+| 7 Permissions and Power | `rwx`, `chmod`, running scripts, `sudo` |
+| 8 Your First Script | `nano`, `#!/bin/bash`, comments, `./script.sh`, `bash script.sh` |
+| 9 Variables and Input | `name=value`, quotes, `$(cmd)`, `read`, `$1`, `$#`, `$@` |
+| 10 Decisions | exit codes, `$?`, `&&`, `||`, `if`, `[ ]` tests, `else`, `elif`, `exit` |
+| 11 Loops | `for`, `{1..5}`, `$(( ))`, `while`, `while read line` |
+| 12 Real-World Scripts | functions, `local`, `printf`, `date +%F`, a backup tool |
+| 13 Text Processing | `sed` (`s///g`, `-n`, `-i`), `awk` (columns, `-F`, sums, arrays) |
 
 ## The simulated shell
 

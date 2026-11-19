@@ -351,14 +351,39 @@ pre.out { white-space: pre-wrap; font: inherit; }
   const linesOf = (t) => (t === '' ? [] : t.replace(/\n$/, '').split('\n'));
   const res = (out, err, code) => ({ out: out || '', err: err || '', code: code === undefined ? (err ? 1 : 0) : code });
 
-  // Split args into single-letter flags and the rest. "-la" -> l, a.
-  function flags(args) {
+  // Long option names and the short letter each one means.
+  const LONG = {
+    all: 'a', recursive: 'r', force: 'f', parents: 'p', 'ignore-case': 'i', count: 'c', 'line-number': 'n',
+    'invert-match': 'v', reverse: 'r', 'numeric-sort': 'n', unique: 'u', lines: 'l', words: 'w', bytes: 'c',
+    chars: 'm', verbose: 'v', 'human-readable': 'h', quiet: 'q', silent: 'q', number: 'n', 'files-with-matches': 'l',
+    'word-regexp': 'w', check: 'c', repeated: 'd', interactive: 'i',
+  };
+  const badOpt = (cmd, msg) => res('', `${cmd}: ${msg}\nTry '${cmd} --help' for more information.`, 2);
+
+  // Split args into option letters and everything else. "-la" -> l, a. "--all" -> a.
+  // With `allowed`, an option the command doesn't have is an error, like real Linux.
+  function flags(args, allowed, cmd) {
     const f = new Set(); const rest = [];
     let done = false;
     for (const a of args) {
       if (!done && a === '--') { done = true; continue; }
-      if (!done && /^-[a-zA-Z1]+$/.test(a)) a.slice(1).split('').forEach((c) => f.add(c));
-      else rest.push(a);
+      if (!done && a.startsWith('--') && a.length > 2) {
+        const letter = LONG[a.slice(2)];
+        if (!letter || (allowed && !allowed.includes(letter))) {
+          if (allowed) return { f, rest, err: badOpt(cmd, `unrecognized option '${a}'`) };
+          rest.push(a); continue;
+        }
+        f.add(letter); continue;
+      }
+      const digitsOnly = /^-\d+$/.test(a);
+      if (!done && /^-[a-zA-Z0-9]+$/.test(a) && (!digitsOnly || (allowed && [...a.slice(1)].every((c) => allowed.includes(c))) || (!allowed && a === '-1'))) {
+        for (const c of a.slice(1)) {
+          if (allowed && !allowed.includes(c)) return { f, rest, err: badOpt(cmd, `invalid option -- '${c}'`) };
+          f.add(c);
+        }
+        continue;
+      }
+      rest.push(a);
     }
     return { f, rest };
   }
@@ -369,6 +394,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
     for (let i = 0; i < args.length; i++) {
       const a = args[i];
       if (a === '-n') { n = parseInt(args[++i], 10); }
+      else if (/^--lines=\d+$/.test(a)) n = parseInt(a.slice(8), 10);
       else if (/^-n\d+$/.test(a)) n = parseInt(a.slice(2), 10);
       else if (/^-\d+$/.test(a)) n = parseInt(a.slice(1), 10);
       else rest.push(a);
@@ -423,6 +449,115 @@ pre.out { white-space: pre-wrap; font: inherit; }
     hostname: 'print the computer name',
   };
 
+  // What `COMMAND --help` prints (shortened from the real thing).
+  const HELP = {
+    ls: `Usage: ls [OPTION]... [FILE]...
+List information about the FILEs (the current directory by default).
+
+  -a, --all              do not hide entries starting with .
+  -l                     use a long listing format
+  -h, --human-readable   with -l, print sizes like 1.5K
+  -r, --reverse          reverse the order
+  -S                     sort by file size, largest first
+  -t                     sort by time, newest first
+  -1                     list one file per line
+      --help             show this help`,
+    cat: `Usage: cat [OPTION]... [FILE]...
+Print FILEs to the screen, one after another.
+
+  -n, --number           number all output lines
+      --help             show this help`,
+    wc: `Usage: wc [OPTION]... [FILE]...
+Print line, word and byte counts for each FILE.
+
+  -c, --bytes            print the byte counts
+  -m, --chars            print the character counts
+  -l, --lines            print the line counts
+  -w, --words            print the word counts
+      --help             show this help`,
+    head: `Usage: head [OPTION]... [FILE]...
+Print the first 10 lines of each FILE.
+
+  -n, --lines=NUM        print the first NUM lines instead of 10
+      --help             show this help`,
+    tail: `Usage: tail [OPTION]... [FILE]...
+Print the last 10 lines of each FILE.
+
+  -n, --lines=NUM        print the last NUM lines instead of 10
+      --help             show this help`,
+    mkdir: `Usage: mkdir [OPTION]... DIRECTORY...
+Create the DIRECTORY(ies), if they do not already exist.
+
+  -p, --parents          make parent directories as needed, no error if existing
+  -v, --verbose          print a message for each created directory
+      --help             show this help`,
+    rm: `Usage: rm [OPTION]... FILE...
+Remove (unlink) the FILE(s).
+
+  -f, --force            ignore files that don't exist, never ask
+  -r, -R, --recursive    remove directories and their contents
+  -v, --verbose          explain what is being done
+      --help             show this help`,
+    cp: `Usage: cp [OPTION]... SOURCE... DEST
+Copy SOURCE to DEST, or several SOURCEs into a directory.
+
+  -r, -R, --recursive    copy directories and everything in them
+  -v, --verbose          explain what is being done
+      --help             show this help`,
+    mv: `Usage: mv [OPTION]... SOURCE... DEST
+Rename SOURCE to DEST, or move SOURCE(s) into a directory.
+
+  -v, --verbose          explain what is being done
+      --help             show this help`,
+    grep: `Usage: grep [OPTION]... PATTERN [FILE]...
+Search for PATTERN in each FILE.
+
+  -i, --ignore-case      ignore uppercase/lowercase differences
+  -v, --invert-match     select the lines that do NOT match
+  -w, --word-regexp      match only whole words
+  -c, --count            print only a count of matching lines
+  -n, --line-number      print the line number with each line
+  -l, --files-with-matches  print only the names of matching files
+  -r, --recursive        search every file in a directory
+  -q, --quiet            print nothing; only the exit code says if it matched
+      --help             show this help`,
+    sort: `Usage: sort [OPTION]... [FILE]...
+Write the lines of FILE(s) in sorted order.
+
+  -n, --numeric-sort     compare as numbers
+  -r, --reverse          reverse the result
+  -u, --unique           drop repeated lines
+  -c, --check            only check if the input is already sorted
+      --help             show this help`,
+    uniq: `Usage: uniq [OPTION]... [FILE]
+Drop repeated lines that are next to each other.
+
+  -c, --count            put the number of times each line appeared in front
+  -d, --repeated         only print lines that were repeated
+  -u, --unique           only print lines that were not repeated
+      --help             show this help`,
+    cut: `Usage: cut OPTION... [FILE]...
+Print selected parts of each line.
+
+  -d, --delimiter=DELIM  use DELIM to split the line (default: tab)
+  -f, --fields=LIST      print only these fields, e.g. -f 1 or -f 1,3
+      --help             show this help`,
+    find: `Usage: find [PATH...] [EXPRESSION]
+Search for files in a directory tree.
+
+  -name PATTERN          file name matches PATTERN, like "*.txt"
+  -iname PATTERN         same, ignoring uppercase/lowercase
+  -type f                only files
+  -type d                only directories
+      --help             show this help`,
+    chmod: `Usage: chmod MODE FILE...
+Change the permissions of each FILE.
+
+  MODE can be letters, like +x  u+x  go-w,
+  or three digits, like 755  644  600.
+      --help             show this help`,
+  };
+
   const TYPOS = { print: 'echo', say: 'echo', write: 'echo', dir: 'ls', cls: 'clear', type: 'cat', del: 'rm', copy: 'cp', move: 'mv', md: 'mkdir', sl: 'ls', 'cd..': 'cd ..', exit: null, quit: null };
 
   /* ---------- Shell ---------- */
@@ -459,9 +594,10 @@ pre.out { white-space: pre-wrap; font: inherit; }
       return name;
     }
 
-    longLine(name, n, tty) {
+    longLine(name, n, tty, human) {
       const d = new Date(n.mtime);
-      const size = n.type === 'dir' ? 4096 : n.content.length;
+      const bytes = n.type === 'dir' ? 4096 : n.content.length;
+      const size = !human || bytes < 1024 ? bytes : (bytes / 1024).toFixed(bytes < 10240 ? 1 : 0) + 'K';
       const date = `${MONTHS[d.getMonth()]} ${String(d.getDate()).padStart(2)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
       return `${n.type === 'dir' ? 'd' : '-'}${n.mode} 1 ${n.owner.padEnd(7)} ${n.owner.padEnd(7)} ${String(size).padStart(5)} ${date} ${this.colorName(name, n, tty)}`;
     }
@@ -899,7 +1035,9 @@ pre.out { white-space: pre-wrap; font: inherit; }
       let r;
       if (this.env.funcs.has(name)) return this.callFunction(name, args, io);
       if (name.includes('/')) r = this.runFile(name, args, io, false);
-      else if (Object.prototype.hasOwnProperty.call(CMDS, name)) {
+      else if (Object.prototype.hasOwnProperty.call(CMDS, name) && args.includes('--help') && (HELP[name] || MAN[name]) && name !== 'echo') {
+        r = res(HELP[name] || `Usage: ${name} ...\n${name} - ${MAN[name]}`);
+      } else if (Object.prototype.hasOwnProperty.call(CMDS, name)) {
         try { r = CMDS[name].call(this, args, io); }
         catch (e) { if (e instanceof ShellError) r = res('', `${name}: ${e.message}`, 1); else throw e; }
       } else r = this.notFound(name);
@@ -1417,23 +1555,28 @@ pre.out { white-space: pre-wrap; font: inherit; }
     },
 
     ls(args, io) {
-      const { f, rest } = flags(args);
+      const { f, rest, err: optErr } = flags(args, 'alhrtS1', 'ls');
+      if (optErr) return optErr;
       const targets = rest.length ? rest : ['.'];
       const out = []; const err = [];
       const all = f.has('a'); const long = f.has('l'); const one = f.has('1') || !io.tty;
       targets.forEach((t, ti) => {
         const p = this.abs(t); const n = this.fs.get(p);
         if (!n) { err.push(`ls: cannot access '${t}': No such file or directory`); return; }
-        if (n.type === 'file') { out.push(long ? this.longLine(t, n, io.tty) : this.colorName(t, n, io.tty)); return; }
+        if (n.type === 'file') { out.push(long ? this.longLine(t, n, io.tty, f.has('h')) : this.colorName(t, n, io.tty)); return; }
         if (!this.can(n, 'r')) { err.push(`ls: cannot open directory '${t}': Permission denied`); return; }
         let names = Object.keys(n.children).sort((a, b) => a.replace(/^\./, '').localeCompare(b.replace(/^\./, '')));
+        const sizeOf = (x) => (x.type === 'dir' ? 4096 : x.content.length);
+        if (f.has('S')) names.sort((a, b) => sizeOf(n.children[b]) - sizeOf(n.children[a]));
+        else if (f.has('t')) names.sort((a, b) => n.children[b].mtime - n.children[a].mtime);
+        if (f.has('r')) names.reverse();
         if (!all) names = names.filter((x) => !x.startsWith('.'));
         else names = ['.', '..', ...names];
         const nodeOf = (nm) => (nm === '.' ? n : nm === '..' ? this.fs.get(this.fs.norm('..', p)) : n.children[nm]);
         if (targets.length > 1) out.push((ti ? '\n' : '') + t + ':');
         if (long) {
           out.push('total ' + names.length * 4);
-          names.forEach((nm) => out.push(this.longLine(nm, nodeOf(nm), io.tty)));
+          names.forEach((nm) => out.push(this.longLine(nm, nodeOf(nm), io.tty, f.has('h'))));
         } else if (names.length) {
           const items = names.map((nm) => this.colorName(nm, nodeOf(nm), io.tty));
           out.push(items.join(one ? '\n' : '  '));
@@ -1462,7 +1605,8 @@ pre.out { white-space: pre-wrap; font: inherit; }
     },
 
     cat(args, io) {
-      const { f, rest } = flags(args);
+      const { f, rest, err: optErr } = flags(args, 'n', 'cat');
+      if (optErr) return optErr;
       const { items, err } = this.readInputs('cat', rest, io.stdin);
       let text = items.map((x) => x.text.replace(/\n$/, '')).filter((x, i) => x !== '' || items[i].text !== '').join('\n');
       if (f.has('n')) text = linesOf(text).map((l, i) => `${String(i + 1).padStart(6)}  ${l}`).join('\n');
@@ -1473,8 +1617,10 @@ pre.out { white-space: pre-wrap; font: inherit; }
     tail(args, io) { return headTail.call(this, 'tail', args, io); },
 
     wc(args, io) {
-      const { f, rest } = flags(args);
+      const { f, rest, err: optErr } = flags(args, 'lwcm', 'wc');
+      if (optErr) return optErr;
       const { items, err } = this.readInputs('wc', rest, io.stdin);
+      if (f.has('m')) f.add('c');
       const only = f.has('l') || f.has('w') || f.has('c');
       const rows = items.map((x) => {
         const l = (x.text.match(/\n/g) || []).length;
@@ -1490,9 +1636,10 @@ pre.out { white-space: pre-wrap; font: inherit; }
     },
 
     mkdir(args) {
-      const { f, rest } = flags(args);
+      const { f, rest, err: optErr } = flags(args, 'pv', 'mkdir');
+      if (optErr) return optErr;
       if (!rest.length) return res('', 'mkdir: missing operand', 1);
-      const errs = [];
+      const errs = []; const made = [];
       for (const name of rest) {
         const p = this.abs(name);
         if (this.fs.get(p)) { if (!f.has('p')) errs.push(`mkdir: cannot create directory '${name}': File exists`); continue; }
@@ -1505,12 +1652,13 @@ pre.out { white-space: pre-wrap; font: inherit; }
             if (!isLast && !f.has('p')) { errs.push(`mkdir: cannot create directory '${name}': No such file or directory`); ok = false; break; }
             if (!this.can(node, 'w')) { errs.push(`mkdir: cannot create directory '${name}': Permission denied`); ok = false; break; }
             next = node.children[parts[i]] = mkDir(this.user);
+            if (f.has('v')) { const tp = name.replace(/\/+$/, '').split('/'); made.push(`mkdir: created directory '${tp.slice(0, tp.length - (parts.length - 1 - i)).join('/') || '/'}'`); }
           } else if (next.type !== 'dir') { errs.push(`mkdir: cannot create directory '${name}': Not a directory`); ok = false; break; }
           node = next;
         }
         if (!ok) continue;
       }
-      return res('', errs.join('\n'));
+      return res(made.join('\n'), errs.join('\n'));
     },
 
     touch(args) {
@@ -1528,9 +1676,10 @@ pre.out { white-space: pre-wrap; font: inherit; }
     },
 
     rm(args) {
-      const { f, rest } = flags(args);
+      const { f, rest, err: optErr } = flags(args, 'rRfvi', 'rm');
+      if (optErr) return optErr;
       if (!rest.length) return res('', 'rm: missing operand', 1);
-      const errs = [];
+      const errs = []; const said = [];
       for (const a of rest) {
         const p = this.abs(a);
         if (p === '/') { errs.push("rm: it is dangerous to operate recursively on '/'\nrm: use --no-preserve-root to override this failsafe (please don't)"); continue; }
@@ -1540,9 +1689,13 @@ pre.out { white-space: pre-wrap; font: inherit; }
         if (this.cwd === p || this.cwd.startsWith(p + '/')) { errs.push(`rm: cannot remove '${a}': you are standing inside it. cd somewhere else first`); continue; }
         const [dp, base] = this.fs.split(p); const dir = this.fs.get(dp);
         if (!this.can(dir, 'w')) { errs.push(`rm: cannot remove '${a}': Permission denied`); continue; }
+        if (f.has('v')) {
+          const walk = (x, label) => { if (x.type === 'dir') { for (const k of Object.keys(x.children)) walk(x.children[k], label + '/' + k); said.push(`removed directory '${label}'`); } else said.push(`removed '${label}'`); };
+          walk(n, a.replace(/\/$/, ''));
+        }
         delete dir.children[base];
       }
-      return res('', errs.join('\n'));
+      return res(said.join('\n'), errs.join('\n'));
     },
 
     rmdir(args) {
@@ -1566,11 +1719,12 @@ pre.out { white-space: pre-wrap; font: inherit; }
     mv(args) { return copyMove.call(this, 'mv', args); },
 
     grep(args, io) {
-      const { f, rest } = flags(args);
+      const { f, rest, err: optErr } = flags(args, 'icnvrlqw', 'grep');
+      if (optErr) return optErr;
       if (!rest.length) return res('', 'usage: grep [-icnvr] PATTERN [FILE...]', 2);
       const [pat, ...files] = rest;
       let re;
-      try { re = new RegExp(pat, f.has('i') ? 'i' : ''); }
+      try { re = new RegExp(f.has('w') ? `\\b(?:${pat})\\b` : pat, f.has('i') ? 'i' : ''); }
       catch (e) { re = new RegExp(pat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), f.has('i') ? 'i' : ''); }
       const reG = new RegExp(re.source, re.flags + 'g');
       let inputs; let err = '';
@@ -1641,10 +1795,20 @@ pre.out { white-space: pre-wrap; font: inherit; }
     },
 
     sort(args, io) {
-      const { f, rest } = flags(args);
+      const { f, rest, err: optErr } = flags(args, 'rnuc', 'sort');
+      if (optErr) return optErr;
       const { items, err } = this.readInputs('sort', rest, io.stdin);
       let ls = items.flatMap((x) => linesOf(x.text));
-      if (f.has('n')) ls.sort((a, b) => (parseFloat(a) || 0) - (parseFloat(b) || 0));
+      if (f.has('c')) {
+        // -c only checks whether the input is already sorted. It prints nothing if it is.
+        for (let k = 1; k < ls.length; k++) {
+          const bad = f.has('n') ? (parseFloat(ls[k]) || 0) < (parseFloat(ls[k - 1]) || 0) : ls[k] < ls[k - 1];
+          if (f.has('r') ? !bad && ls[k] !== ls[k - 1] : bad) return res('', `sort: ${rest[0] || '-'}:${k + 1}: disorder: ${ls[k]}`, 1);
+        }
+        return res('', err);
+      }
+      // Like GNU sort: lines with equal numbers fall back to comparing the whole line.
+      if (f.has('n')) ls.sort((a, b) => ((parseFloat(a) || 0) - (parseFloat(b) || 0)) || (a < b ? -1 : a > b ? 1 : 0));
       else ls.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
       if (f.has('r')) ls.reverse();
       if (f.has('u')) ls = ls.filter((l, i) => i === 0 || l !== ls[i - 1]);
@@ -1652,7 +1816,8 @@ pre.out { white-space: pre-wrap; font: inherit; }
     },
 
     uniq(args, io) {
-      const { f, rest } = flags(args);
+      const { f, rest, err: optErr } = flags(args, 'cdu', 'uniq');
+      if (optErr) return optErr;
       const { items, err } = this.readInputs('uniq', rest, io.stdin);
       const ls = items.flatMap((x) => linesOf(x.text));
       const groups = [];
@@ -1660,7 +1825,8 @@ pre.out { white-space: pre-wrap; font: inherit; }
         if (groups.length && groups[groups.length - 1].l === l) groups[groups.length - 1].n++;
         else groups.push({ l, n: 1 });
       }
-      return res(groups.map((g) => (f.has('c') ? String(g.n).padStart(7) + ' ' : '') + g.l).join('\n'), err);
+      const kept = groups.filter((g) => (f.has('d') ? g.n > 1 : true) && (f.has('u') ? g.n === 1 : true));
+      return res(kept.map((g) => (f.has('c') ? String(g.n).padStart(7) + ' ' : '') + g.l).join('\n'), err);
     },
 
     cut(args, io) {
@@ -2080,7 +2246,9 @@ pre.out { white-space: pre-wrap; font: inherit; }
   }
 
   function copyMove(cmd, args) {
-    const { f, rest } = flags(args);
+    const { f, rest, err: optErr } = flags(args, cmd === 'cp' ? 'rRvif' : 'vif', cmd);
+    if (optErr) return optErr;
+    const said = [];
     if (rest.length < 2) return res('', `${cmd}: missing destination file operand after '${rest[0] || ''}'`, 1);
     const dest = rest[rest.length - 1]; const srcs = rest.slice(0, -1);
     const dp = this.abs(dest); const dn = this.fs.get(dp);
@@ -2100,6 +2268,8 @@ pre.out { white-space: pre-wrap; font: inherit; }
       if (!this.can(tdir, 'w')) { errs.push(`${cmd}: cannot create '${dest}': Permission denied`); continue; }
       const existing = tdir.children[tbase];
       if (existing && existing.type === 'dir' && sn.type !== 'dir') { errs.push(`${cmd}: cannot overwrite directory '${dest}' with non-directory`); continue; }
+      const shownTarget = dn && dn.type === 'dir' ? dest.replace(/\/$/, '') + '/' + this.fs.split(sp)[1] : dest;
+      if (f.has('v')) said.push(`${cmd === 'mv' ? 'renamed ' : ''}'${s}' -> '${shownTarget}'`);
       if (cmd === 'cp') tdir.children[tbase] = cloneNode(sn, this.user);
       else {
         const [sdp, sbase] = this.fs.split(sp); const sdir = this.fs.get(sdp);
@@ -2109,7 +2279,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
         if (this.cwd === sp || this.cwd.startsWith(sp + '/')) this.cwd = target + this.cwd.slice(sp.length);
       }
     }
-    return res('', errs.join('\n'));
+    return res(said.join('\n'), errs.join('\n'));
   }
 
   global.ShellPathOS = {
@@ -2836,6 +3006,12 @@ pre.out { white-space: pre-wrap; font: inherit; }
     }
     return false;
   };
+  // uniq -c style output with exactly these counts
+  const counted = (want) => (c) => {
+    const got = {};
+    for (const l of c.out.split('\n')) { const m = /^\s*(\d+)\s+(\S+)\s*$/.exec(l); if (m) got[m[2]] = parseInt(m[1], 10); }
+    return Object.keys(want).every((k) => got[k] === want[k]) && Object.keys(got).length === Object.keys(want).length;
+  };
   const dirCount = (p, re) => (c) => { const n = node(c, p); return n && n.type === 'dir' ? Object.keys(n.children).filter((k) => re.test(k)).length : 0; };
 
   /* ---------- Access log for the detective challenge ---------- */
@@ -3118,6 +3294,70 @@ pre.out { white-space: pre-wrap; font: inherit; }
     },
 
     {
+      id: 'uf', title: 'Options and Flags', color: 'u2',
+      desc: 'How options work, where they go, combining them, and the ones you will use every day.',
+      cmds: ['-a', '--all', '-la', '-n 3', '--help', '-r', '-v', '-f'],
+      lessons: [
+        {
+          id: 'ufl1', title: 'Anatomy of a command', world: () => world(),
+          steps: [
+            { type: 'learn', title: 'Three kinds of parts', body: '<p>Almost every command line is built from three kinds of parts. <b>Options</b> (also called <b>flags</b>) change <i>how</i> a command behaves. They start with a dash, so the command can tell them apart from file names.</p>', example: 'ls -l Documents', explainParts: [['ls', 'the command: what to run'], ['-l', 'an option: how to run it (long listing)'], ['Documents', 'an argument: what to run it on']] },
+            { type: 'quiz', q: 'In <code>grep -i coffee todo.txt</code>, which part is the <b>option</b>?', choices: ['-i', 'grep', 'coffee', 'todo.txt'], answer: 0, explain: 'It is the part that starts with a dash.' },
+            { type: 'learn', title: 'Short and long spellings', body: '<p>Most options have two spellings: a <b>short</b> one with one dash and a letter, and a <b>long</b> one with two dashes and a word. They do exactly the same thing.</p><p>Short ones are quick to type. Long ones are easier to understand when you read them later, for example in a script.</p>', example: 'ls -a\nls --all        (the same thing)' },
+            { type: 'task', goal: 'List everything in your home directory, hidden files too, using the <b>long</b> spelling of <code>-a</code>.', check: ran('ls', (a) => a.includes('--all')), hint: 'Two dashes, then the word all.', answer: 'ls --all', recall: { q: 'List everything in the current directory, hidden files too, using the <b>long</b> option name.', answers: ['ls --all'] } },
+            { type: 'learn', title: 'Where options go', body: '<p>Put options right after the command, before the arguments: <code>ls -l Documents</code>.</p><p>Many Linux commands also accept them later (<code>ls Documents -l</code>), but options-first always works, so that is the habit to build.</p>' },
+            { type: 'quiz', q: 'Which is the usual way to write it?', choices: ['ls -l Documents', '-l ls Documents', 'ls Documents- l', 'ls -Documents l'], answer: 0 },
+            { type: 'learn', title: '--help', body: '<p>Nobody remembers every option. Almost every command lists its own options when you add <code>--help</code>.</p>', example: 'rm --help\nUsage: rm [OPTION]... FILE...\n  -f, --force        ignore files that don\'t exist, never ask\n  -r, --recursive    remove directories and their contents\n  ...' },
+            { type: 'task', goal: 'Ask <code>rm</code> which options it has.', check: ran('rm', (a) => a.includes('--help')), hint: 'rm, a space, then --help', answer: 'rm --help' },
+            { type: 'quiz', q: 'According to <code>rm --help</code>, what does <code>-f</code> do?', choices: ['Ignores files that do not exist and never asks', 'Finds files', 'Formats the disk', 'Shows file sizes'], answer: 0 },
+          ],
+        },
+        {
+          id: 'ufl2', title: 'Combining options', world: () => world(),
+          steps: [
+            { type: 'learn', title: 'More than one option', body: '<p>A command can take several options. All of these mean the same thing:</p><p>The order does not matter, and short options can be squashed together behind a single dash.</p>', example: 'ls -l -a\nls -la\nls -al' },
+            { type: 'task', goal: 'Run a long listing of everything, giving <code>-l</code> and <code>-a</code> as two <b>separate</b> options.', check: ran('ls', (a) => a.includes('-l') && a.includes('-a')), hint: 'ls, then -l, then -a, with spaces between.', answer: 'ls -l -a' },
+            { type: 'task', goal: 'Now squash them together behind one dash, with <code>a</code> first.', check: ran('ls', (a) => a.includes('-al')), hint: 'One dash, then a, then l.', answer: 'ls -al' },
+            { type: 'quiz', q: 'Which one is <b>not</b> the same as <code>ls -la</code>?', choices: ['ls -l a', 'ls -al', 'ls -a -l', 'ls -l -a'], answer: 0, explain: 'Without a dash, a is just the name of a file to list.' },
+            { type: 'learn', title: 'Options that take a value', body: '<p>Some options need a value, which goes right after them. In <code>head -n 3 notes.txt</code>, the <code>3</code> belongs to <code>-n</code>.</p><p>Long options usually join the value with <code>=</code>: <code>head --lines=3 notes.txt</code>.</p>', example: 'head -n 3 notes.txt', explainParts: [['head', 'the command'], ['-n 3', 'an option and its value: 3 lines'], ['notes.txt', 'the argument']] },
+            { type: 'task', goal: 'Show the first 2 lines of <code>todo.txt</code> using the <b>long</b> option <code>--lines</code>.', check: (c) => ran('head', (a) => a.includes('--lines=2'))(c) && c.out.split('\n').length === 2, hint: '--lines=2, with an equals sign and no spaces.', answer: 'head --lines=2 todo.txt' },
+            { type: 'learn', title: 'When an option does not exist', body: '<p>If you give a command an option it does not have, it tells you, and points you to <code>--help</code>:</p>', example: "ls -z\nls: invalid option -- 'z'\nTry 'ls --help' for more information." },
+            { type: 'task', goal: 'Try it: run <code>ls</code> with an option that does not exist, like <code>-z</code>. Expect an error!', check: (c) => ranAny('ls', (a) => a.some((x) => /^-\w*z/.test(x)))(c) && c.code !== 0, hint: 'ls -z', answer: 'ls -z' },
+            { type: 'quiz', q: 'Each option belongs to the command right before it. In <code>sort fruit.txt | uniq -c</code>, which command gets <code>-c</code>?', choices: ['uniq', 'sort', 'Both of them', 'Neither'], answer: 0 },
+          ],
+        },
+        {
+          id: 'ufl3', title: 'Everyday options', world: () => world(),
+          steps: [
+            { type: 'learn', title: 'Options worth knowing', body: '<p>Two letters show up again and again: <code>-r</code> usually means <b>recursive</b> (go into directories and everything inside them), and <code>-v</code> means <b>verbose</b> (tell me what you did).</p>', example: 'ls     -l long listing   -a all, hidden too\n       -h human sizes (with -l)\n       -t newest first   -r reverse the order\ncp     -r directories    -v say what was copied\nmv     -v say what was moved\nrm     -r directories    -f no errors, no questions\n       -v say what was removed\nmkdir  -p parents too    -v say what was made\nwc     -l lines   -w words   -c bytes\nhead   -n NUM how many lines (tail too)' },
+            { type: 'task', goal: 'Show the files in <code>/var/log</code> as a long listing with human-friendly sizes.', check: ran('ls', (a) => hasFlag('l')(a) && hasFlag('h')(a) && argEnds('/var/log')(a)), hint: 'Combine -l and -h.', answer: 'ls -lh /var/log' },
+            { type: 'task', goal: 'Make <code>trip/day1/photos</code> in one command, and have mkdir report each directory it creates.', check: and(isDir(HOME + '/trip/day1/photos'), ran('mkdir', (a) => hasFlag('p')(a) && hasFlag('v')(a))), hint: '-p for parents, -v for verbose.', answer: 'mkdir -pv trip/day1/photos', recall: { q: 'Make <code>a/b/c</code> in one command, and have mkdir report each directory it creates.', answers: ['mkdir -pv a/b/c'] } },
+            { type: 'task', goal: 'Copy the <code>Documents</code> directory to <code>docs-backup</code>, and make cp tell you what it copied.', check: and(isDir(HOME + '/docs-backup/recipes'), ran('cp', (a) => (hasFlag('r')(a) || hasFlag('R')(a)) && hasFlag('v')(a))), hint: '-r to copy a directory, -v to report.', answer: 'cp -rv Documents docs-backup' },
+            { type: 'task', goal: 'Delete <code>docs-backup</code> and everything in it, and have rm list what it removes.', check: and(gone(HOME + '/docs-backup'), ran('rm', (a) => (hasFlag('r')(a) || hasFlag('R')(a)) && hasFlag('v')(a))), hint: '-r for the directory, -v to report.', answer: 'rm -rv docs-backup', recall: { q: 'Your current directory has a directory called <code>old</code>. Delete it and everything in it, and have rm list each thing it removes.', answers: ['rm -rv old'] } },
+            { type: 'quiz', q: 'What does <code>-v</code> usually mean?', choices: ['Verbose: report what is happening', 'Version', 'Very fast', 'Visible files only'], answer: 0 },
+            { type: 'quiz', q: 'What does <code>-r</code> usually mean for <code>cp</code> and <code>rm</code>?', choices: ['Recursive: include directories and everything in them', 'Reverse', 'Read-only', 'Remove'], answer: 0 },
+            { type: 'fill', q: 'Type the command that counts only the <b>words</b> in <code>notes.txt</code>.', answers: ['wc -w notes.txt', 'wc --words notes.txt'], hint: 'wc with the option for words.' },
+          ],
+        },
+        {
+          id: 'ufc', title: 'Help yourself', challenge: true,
+          world: () => world({ 'numbers.txt': '5\n100\n42\n7\n' }),
+          story: 'Nobody memorizes every option. Real pros read <code>--help</code>. Use it to discover options you have not been taught yet.',
+          ordered: false,
+          goals: [
+            { text: 'Read the help for <code>ls</code>', check: ranAny('ls', (a) => a.includes('--help')) },
+            { text: 'Use an option you found there to list your home directory by <b>size</b>, largest first', check: ran('ls', (a) => hasFlag('S')(a) && !hasFlag('r')(a)) },
+            { text: 'Read the help for <code>sort</code>', check: ranAny('sort', (a) => a.includes('--help')) },
+            { text: 'Sort <code>numbers.txt</code> from the <b>biggest</b> number to the smallest (you need two options)', check: (c) => ran('sort')(c) && c.out.split('\n').join(' ') === '100 42 7 5' },
+            { text: 'Find the <code>wc</code> option that counts <b>characters</b>, and count the characters in <code>notes.txt</code>', check: (c) => ran('wc', (a) => hasFlag('m')(a) || hasFlag('c')(a) || a.includes('--chars') || a.includes('--bytes'))(c) && /\b146\b/.test(c.out) && !/\b4\b/.test(c.out) },
+          ],
+          hints: ['ls --help lists every option. Look for the word "size".', 'sort -n sorts numbers. Another option reverses the order. You can combine them.', 'wc --help: look for "characters".'],
+          solve: ['ls --help', 'ls -S', 'sort --help', 'sort -nr numbers.txt', 'wc --help', 'wc -m notes.txt'],
+        },
+      ],
+    },
+
+    {
       id: 'u5', title: 'Search and Pipes', color: 'u5',
       desc: 'Find text with grep, find files, and chain commands together.',
       cmds: ['grep', '|', 'sort', 'uniq', 'find', 'cut'],
@@ -3137,16 +3377,21 @@ pre.out { white-space: pre-wrap; font: inherit; }
         },
         {
           id: 'u5l2', title: 'Pipes',
-          world: () => world({ 'fruit.txt': 'apple\nbanana\napple\ncherry\nbanana\napple\n', 'colors.txt': 'red\nblue\nred\ngreen\nblue\nred\nred\n', 'pets.txt': 'cat\ndog\ncat\nfish\ndog\ncat\n' }),
+          world: () => world({ 'fruit.txt': 'apple\nbanana\napple\ncherry\nbanana\napple\n', 'colors.txt': 'red\nblue\nred\ngreen\nblue\nred\nred\n', 'pets.txt': 'cat\ndog\ncat\nfish\ndog\ncat\n', 'visits.txt': 'ed home\nal shop\ned shop\njo home\ned blog\nal home\n' }),
           steps: [
-            { type: 'learn', title: 'The pipe: |', body: '<p>The pipe symbol <code>|</code> takes the output of one command and feeds it into the next one. Small commands snap together like building blocks.</p>', example: 'ls | wc -l\n8', explainParts: [['ls', 'lists the names, one per line'], ['|', 'passes them along'], ['wc -l', 'counts the lines']] },
+            { type: 'learn', title: 'The pipe: |', body: '<p>The pipe symbol <code>|</code> takes the output of one command and feeds it into the next one. Small commands snap together like building blocks.</p>', example: 'ls | wc -l\n9', explainParts: [['ls', 'lists the names, one per line'], ['|', 'passes them along'], ['wc -l', 'counts the lines']] },
             { type: 'task', goal: 'Count how many things are in your home directory: <code>ls | wc -l</code>', check: piped('ls', 'wc'), hint: 'On most keyboards | is Shift + backslash.', answer: 'ls | wc -l', recall: { q: "Count how many entries are in the current directory, using a pipe.", answers: ["ls | wc -l", "ls -1 | wc -l"] } },
             { type: 'learn', title: 'sort', body: '<p><code>sort</code> puts lines in alphabetical order. <code>sort -r</code> reverses it, and <code>sort -n</code> sorts numbers properly.</p>' },
             { type: 'task', goal: 'Show <code>todo.txt</code> in alphabetical order.', check: ran('sort'), hint: 'sort todo.txt', answer: 'sort todo.txt' },
-            { type: 'learn', title: 'uniq', body: '<p><code>uniq</code> removes repeated lines, but only when they are next to each other. That is why you usually <code>sort</code> first.</p><p><code>uniq -c</code> also counts how many times each line appeared.</p>' },
-            { type: 'task', goal: 'Count each fruit in <code>fruit.txt</code>: sort it, then pipe it into <code>uniq -c</code>.', check: and(piped('sort', 'uniq'), (c) => c.cmds.some((x) => x.name === 'uniq' && hasFlag('c')(x.args))), hint: 'sort fruit.txt | uniq -c', answer: 'sort fruit.txt | uniq -c', recall: { q: "<code>names.txt</code> is in your current directory. Count how many times each line appears in it: sort it, then pipe it into uniq.", answers: ["sort names.txt | uniq -c", "cat names.txt | sort | uniq -c"] } },
+            { type: 'learn', title: 'uniq', body: '<p><code>uniq</code> removes repeated lines, but only when they are next to each other. That is why you usually <code>sort</code> first.</p><p><code>uniq -c</code> also counts how many times each line appeared. Remember: an option belongs to the command right before it, so in <code>sort fruit.txt | uniq -c</code> the <code>-c</code> is for <code>uniq</code>.</p>', example: 'sort fruit.txt | uniq -c\n      3 apple\n      2 banana\n      1 cherry' },
+            { type: 'task', goal: 'Count how many times each fruit appears in <code>fruit.txt</code>. Two steps joined by a pipe: <code>sort</code> the file (no options needed), then send it into <code>uniq -c</code>.', check: and(piped('sort', 'uniq'), counted({ apple: 3, banana: 2, cherry: 1 })), hint: 'sort fruit.txt, then a pipe, then uniq -c', answer: 'sort fruit.txt | uniq -c', recall: { q: "<code>names.txt</code> is in your current directory. Count how many times each line appears in it: sort it, then pipe it into uniq.", answers: ["sort names.txt | uniq -c", "cat names.txt | sort | uniq -c"] } },
             { type: 'quiz', q: 'In <code>grep error /var/log/syslog | wc -l</code>, what does <code>wc -l</code> count?', choices: ['The lines grep found', 'All lines in the syslog', 'How many times the letter e appears', 'The number of files'], answer: 0 },
             { type: 'task', goal: 'Use a pipe to count how many syslog lines contain <code>hourly</code>.', check: and(piped('grep', 'wc'), (c) => c.cmds.some((x) => x.name === 'grep' && x.args.includes('hourly'))), hint: 'grep hourly /var/log/syslog | wc -l', answer: 'grep hourly /var/log/syslog | wc -l' },
+            { type: 'learn', title: 'Longer chains', body: '<p>You can join as many commands as you like. Each one works on what the one before it produced. Adding <code>sort -n</code> at the end puts the counts in order, so the most common line comes last.</p>', example: 'sort fruit.txt | uniq -c | sort -n\n      1 cherry\n      2 banana\n      3 apple', explainParts: [['sort', 'puts equal lines next to each other'], ['uniq -c', 'counts each group'], ['sort -n', 'orders by the count, smallest first']] },
+            { type: 'task', goal: 'Which pet is most common in <code>pets.txt</code>? Count each pet, then sort by the count so the winner is last.', check: (c) => ranAny('uniq')(c) && /^\s*3 cat$/.test(c.out.trim().split('\n').pop()), hint: 'Three commands: sort, uniq -c, sort -n', answer: 'sort pets.txt | uniq -c | sort -n' },
+            { type: 'learn', title: 'cut: pick out one column', body: '<p>Each line of <code>visits.txt</code> has a name, a space, then a page. <code>cut</code> prints just the part you ask for.</p>', example: 'cut -d " " -f 1 visits.txt\ned\nal\ned\n...', explainParts: [['-d " "', 'the delimiter: split each line at spaces'], ['-f 1', 'the field: keep the 1st part']] },
+            { type: 'task', goal: 'Print just the names (the first column) from <code>visits.txt</code>.', check: (c) => ran('cut')(c) && c.out.split('\n').join(' ') === 'ed al ed jo ed al', hint: 'cut -d " " -f 1 visits.txt', answer: 'cut -d " " -f 1 visits.txt' },
+            { type: 'task', goal: 'Who visited most often? Chain <code>cut</code>, <code>sort</code>, <code>uniq -c</code> and <code>sort -n</code>.', check: (c) => ranAny('cut')(c) && ranAny('uniq')(c) && /^\s*3 ed$/.test(c.out.trim().split('\n').pop()), hint: 'Start with the cut command from the last step, then add | sort | uniq -c | sort -n', answer: 'cut -d " " -f 1 visits.txt | sort | uniq -c | sort -n' },
           ],
         },
         {
@@ -3169,10 +3414,11 @@ pre.out { white-space: pre-wrap; font: inherit; }
           goals: [
             { text: 'Show only the requests that got a <code>404</code>', check: ran('grep', (a) => a.includes('404')) },
             { text: 'Count how many requests got a <code>404</code>', check: (c) => c.cmds.some((x) => x.args.includes('404')) && new RegExp('(^|\\s)' + ACCESS_404 + '(\\s|$)').test(c.out.trim()) },
-            { text: 'Find which IP address made the most requests', check: (c) => ranAny('uniq')(c) && c.out.includes(TOP_IP) },
+            { text: 'List just the IP addresses, the first word of each line', check: (c) => ranAny('cut')(c) && c.out.split('\n').length === 21 && c.out.split('\n')[0].trim() === '198.51.100.23' },
+            { text: 'Count the requests from each IP and find the busiest one', check: (c) => ranAny('uniq')(c) && c.out.includes(TOP_IP) },
             { text: 'Save that IP address into <code>~/suspect.txt</code>', check: fileHas(HOME + '/suspect.txt', TOP_IP) },
           ],
-          hints: ['grep 404 /var/log/access.log', 'Add -c to grep, or pipe into wc -l.', 'cut -d " " -f 1 FILE prints just the first word of each line. Then: | sort | uniq -c | sort -n', 'echo 203.0.113.7 > ~/suspect.txt (use the IP you found)'],
+          hints: ['grep 404 /var/log/access.log', 'Add -c to grep, or pipe into wc -l.', 'Just like visits.txt in the Pipes lesson: cut -d " " -f 1 /var/log/access.log', 'Add the same counting chain as before: | sort | uniq -c | sort -n. The busiest IP ends up on the last line.', 'echo, then the IP, then > ~/suspect.txt'],
         },
       ],
     },
@@ -3447,7 +3693,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
     ],
     'u4l3#6': [
       Q('In <code>Pictures</code>, which names does <code>*.jpg</code> match?', ['cat.jpg and mountain.jpg', 'beach.png', 'Every file', 'Only a file literally called *.jpg'], 0),
-      Q('In a wildcard, what does <code>?</code> match?', ['Exactly one character', 'Any number of characters', 'Only a question mark', 'Nothing'], 0, 'So file?.txt matches file1.txt but not file10.txt.'),
+      Q('Which names does <code>a*</code> match?', ['apple.txt and ant.jpg', 'Only a file literally called a*', 'banana.txt', 'Every file'], 0, '* stands for any characters, so a* is anything that starts with a.'),
     ],
     'u4l3#7': [
       T('Copy every <code>.jpg</code> file in <code>Pictures</code> into <code>projects</code> with one command.', and(exists(H('projects/cat.jpg')), exists(H('projects/mountain.jpg'))), 'cp Pictures/*.jpg projects', 'cp Pictures/*.jpg then the destination.'),
@@ -3484,8 +3730,8 @@ pre.out { white-space: pre-wrap; font: inherit; }
       T('Find the lines in <code>/var/log/syslog</code> that contain <code>nginx</code>.', ran('grep', (a) => a.includes('nginx') && argEnds('syslog')(a)), 'grep nginx /var/log/syslog', 'grep, the word, then the file.'),
     ],
     'u5l1#4': [
-      Q('Which grep option puts <b>line numbers</b> in front of each match?', ['-n', '-i', '-c', '-v'], 0),
-      Q('Which grep option <b>counts</b> the matching lines?', ['-c', '-n', '-i', '-r'], 0),
+      Q('Which lines does <code>grep -i error</code> find?', ['Lines with error, Error or ERROR', 'Only lines with error in lowercase', 'Only lines with ERROR in capitals', 'Lines without error'], 0),
+      Q('Which command finds coffee, Coffee or COFFEE in <code>todo.txt</code>?', ['grep -i coffee todo.txt', 'grep coffee todo.txt', 'grep COFFEE todo.txt', 'grep -coffee todo.txt'], 0),
     ],
     'u5l1#6': [
       T('Count how many lines in the syslog contain <code>cron</code>.', ran('grep', (a) => hasFlag('c')(a) && a.includes('cron')), 'grep -c cron /var/log/syslog', 'grep with the -c option.'),
@@ -3505,8 +3751,8 @@ pre.out { white-space: pre-wrap; font: inherit; }
       T('Show <code>notes.txt</code> in alphabetical order.', ran('sort', argEnds('notes.txt')), 'sort notes.txt', 'sort notes.txt'),
     ],
     'u5l2#5': [
-      T('Count each color in <code>colors.txt</code>: sort it, then pipe it into <code>uniq -c</code>.', and(piped('sort', 'uniq'), (c) => c.line.includes('colors.txt') && c.cmds.some((x) => x.name === 'uniq' && hasFlag('c')(x.args))), 'sort colors.txt | uniq -c', 'sort colors.txt | uniq -c'),
-      T('Count each pet in <code>pets.txt</code>: sort it, then pipe it into <code>uniq -c</code>.', and(piped('sort', 'uniq'), (c) => c.line.includes('pets.txt') && c.cmds.some((x) => x.name === 'uniq' && hasFlag('c')(x.args))), 'sort pets.txt | uniq -c', 'sort pets.txt | uniq -c'),
+      T('Count how many times each color appears in <code>colors.txt</code>. Two steps joined by a pipe: <code>sort</code> the file (no options needed), then send it into <code>uniq -c</code>.', and(piped('sort', 'uniq'), counted({ red: 4, blue: 2, green: 1 })), 'sort colors.txt | uniq -c', 'sort colors.txt, then a pipe, then uniq -c'),
+      T('Count how many times each pet appears in <code>pets.txt</code>. Two steps joined by a pipe: <code>sort</code> the file (no options needed), then send it into <code>uniq -c</code>.', and(piped('sort', 'uniq'), counted({ cat: 3, dog: 2, fish: 1 })), 'sort pets.txt | uniq -c', 'sort pets.txt, then a pipe, then uniq -c'),
     ],
     'u5l2#6': [
       Q('What does the pipe <code>|</code> do?', ['Sends one command\'s output into the next command', 'Saves output to a file', 'Runs two unrelated commands at once', 'Deletes the output'], 0),
@@ -3566,6 +3812,41 @@ pre.out { white-space: pre-wrap; font: inherit; }
     ],
   };
 
+  Object.assign(ALTS, {
+    'ufl1#1': [
+      Q('In <code>ls -a Pictures</code>, which part is the <b>argument</b> (what it works on)?', ['Pictures', 'ls', '-a', 'There is none'], 0),
+      Q('In <code>wc -l todo.txt</code>, which part is the <b>command</b>?', ['wc', '-l', 'todo.txt', 'l'], 0),
+    ],
+    'ufl1#5': [
+      Q('Which is written the usual way?', ['cat -n notes.txt', '-n cat notes.txt', 'cat n- notes.txt', 'cat -notes.txt n'], 0),
+      Q('Why do options start with a dash?', ['So the command can tell them apart from file names', 'Because they are negative numbers', 'To hide them', 'They do not need one'], 0),
+    ],
+    'ufl1#8': [
+      Q('How do you see every option <code>ls</code> has?', ['ls --help', 'ls -help-all', 'help ls --options', 'ls ?'], 0),
+      Q('What is the long spelling of <code>ls -a</code>?', ['ls --all', 'ls -all', 'ls --a', 'ls -A-L-L'], 0),
+    ],
+    'ufl2#3': [
+      Q('Which one means the same as <code>ls -l -h</code>?', ['ls -lh', 'ls -l h', 'ls lh', 'ls - lh'], 0),
+      Q('Do <code>-la</code> and <code>-al</code> mean different things?', ['No, the order does not matter', 'Yes, the first letter runs first', 'Yes, -al is an error', 'Only with three or more letters'], 0),
+    ],
+    'ufl2#8': [
+      Q('In <code>ls -l | wc -l</code>, what does the second <code>-l</code> do?', ['Tells wc to count lines', 'Gives a long listing', 'Nothing', 'Lists hidden files'], 0, 'Each option belongs to the command right before it.'),
+      Q('In <code>head -n 5 notes.txt</code>, what is the <code>5</code>?', ['The value for -n: how many lines', 'A file name', 'A second command', 'The 5th file'], 0),
+    ],
+    'ufl3#5': [
+      Q('What does adding <code>-v</code> to <code>mkdir</code> do?', ['Prints a message for each directory it creates', 'Shows the version', 'Makes hidden directories', 'Nothing'], 0),
+      Q('Which <code>ls</code> option shows sizes like <code>2.9K</code>?', ['-h, together with -l', '-t', '-r', '-a'], 0),
+    ],
+    'ufl3#6': [
+      Q('What does <code>rm -f</code> do?', ['Never complains about missing files and never asks', 'Finds the files first', 'Deletes only files, never directories', 'Deletes faster'], 0),
+      Q('Which command copies a whole directory?', ['cp -r Documents backup', 'cp Documents backup', 'cp -v Documents backup', 'mv -r Documents backup'], 0),
+    ],
+    'ufl3#7': [
+      F('Type the command that counts only the <b>lines</b> in <code>todo.txt</code>.', ['wc -l todo.txt', 'wc --lines todo.txt'], 'wc with the option for lines.'),
+      F('Type the command that copies the directory <code>Pictures</code> to <code>pics</code>, and says what it copies.', ['cp -rv Pictures pics'], '-r for a directory, -v to report.'),
+    ],
+  });
+
   // Attach versions to their steps, and give every lesson a function that builds one version.
   const VERSIONS = 3;
   for (const u of UNITS) for (const l of u.lessons) {
@@ -3586,9 +3867,39 @@ pre.out { white-space: pre-wrap; font: inherit; }
     }
     return Object.keys(alts);
   }
+  /* ---------- Grading typed answers ----------
+     A typed answer is right if it matches an accepted answer, or if it starts with the same
+     command and does exactly the same thing when tried on a copy of the lesson's files:
+     same output, same files, same working directory. So "echo hello world." and
+     "ls -al" count, but "cd ~/var/log" (a different place) does not. */
+  function gradeFill(step, input, worldFn) {
+    const { Shell, stripMarks } = global.ShellPathOS;
+    const norm = (x) => x.trim().replace(/["']/g, '').replace(/\s+/g, ' ').toLowerCase();
+    if (step.answers.some((a) => norm(a) === norm(input))) return { ok: true };
+    if (!worldFn) return { ok: false };
+    const tryIt = (cmd) => {
+      const sh = new Shell(worldFn(), HOME);
+      const r = sh.run(cmd, { replay: true });
+      const text = (k) => r.chunks.filter((c) => c.k === k).map((c) => stripMarks(c.t)).join('\n');
+      return { sh, r, out: text('out'), err: text('err') };
+    };
+    const cleanOut = (o) => o.trim().toLowerCase().replace(/[.!?]+$/, '');
+    const tree = (sh) => JSON.stringify(sh.fs.root, (k, v) => (k === 'mtime' ? undefined : v));
+    let got;
+    try { got = tryIt(input); } catch (e) { return { ok: false }; }
+    const firstWord = (x) => x.trim().split(/\s+/)[0];
+    try {
+      const want = tryIt(step.answers[0]);
+      const same = firstWord(input) === firstWord(step.answers[0]) && want.r.code === 0 && got.r.code === 0 &&
+        !got.r.needInput && !got.r.editor && cleanOut(want.out) === cleanOut(got.out) &&
+        want.sh.cwd === got.sh.cwd && tree(want.sh) === tree(got.sh);
+      return { ok: same, got };
+    } catch (e) { return { ok: false, got }; }
+  }
+
   UNITS.forEach((u) => { u.part = u.part || 1; });
   global.ShellPathCourse = {
-    UNITS, HOME, VERSIONS, stepVersion, lessonVersion, unusedAlts, attachAlts,
+    UNITS, HOME, VERSIONS, stepVersion, lessonVersion, unusedAlts, attachAlts, gradeFill,
     helpers: { world, merge, ran, ranAny, argEnds, hasFlag, cwdIs, node, exists, gone, isDir, fileHas, outHas, piped, and, countIs, dirCount, ACCESS, ACCESS_404, TOP_IP, Q, F, T },
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -3963,7 +4274,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
   const ALTS2 = {
     'u7l1#4': [
       Q('Which keys <b>exit</b> nano?', ['Ctrl+X', 'Ctrl+O', 'Ctrl+Q', 'Esc'], 0),
-      Q('In nano, what does <kbd>Ctrl</kbd>+<kbd>K</kbd> do?', ['Cuts the current line', 'Saves the file', 'Kills the terminal', 'Opens a new file'], 0),
+      Q('On a phone, how do you save in nano?', ['Tap the ^O Write Out button', 'Shake the phone', 'Tap the file name', 'You cannot save on a phone'], 0),
     ],
     'u7l1#5': [
       Q('What does <code>nano plan.txt</code> do if <code>plan.txt</code> does not exist yet?', ['Opens an empty file called plan.txt, created when you save', 'Shows an error', 'Creates a directory', 'Nothing'], 0),
@@ -3983,7 +4294,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
     ],
     'u8l1#5': [
       Q('After <code>name=Ed</code>, what does <code>echo "Hi $name"</code> print?', ['Hi Ed', 'Hi $name', 'Hi', 'An error'], 0),
-      Q('What does <code>files=$(ls | wc -l)</code> do?', ['Stores the number of entries in this directory in files', 'Stores the text "ls | wc -l" in files', 'Lists the files', 'Shows an error'], 0),
+      Q('Which line stores the two words <b>big city</b> in a variable called <code>place</code>?', ['place="big city"', 'place=big city', 'place = "big city"', '$place="big city"'], 0, 'Quotes keep the two words together, and there are no spaces around =.'),
     ],
     'u8l2#5': [
       Q('A script runs <code>read city</code> and you type <b>Rome</b>. What is in <code>$city</code>?', ['Rome', 'city', 'Nothing', 'read'], 0),
@@ -4023,7 +4334,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
     ],
     'u10l2#5': [
       Q('What does <code>echo $((10 / 3))</code> print?', ['3', '3.33', '10/3', '1'], 0, 'Bash math uses whole numbers, so it drops the remainder.'),
-      Q('What does <code>echo $((7 % 3))</code> print?', ['1', '2', '2.33', '7'], 0, '% gives the remainder.'),
+      Q('What does <code>echo $((2 + 3 * 4))</code> print?', ['14', '20', '2 + 3 * 4', '234'], 0, 'Multiplication happens before addition, like in math class.'),
     ],
     'u10l3#2': [
       Q('What does <code>while read line; do echo "$line"; done &lt; f.txt</code> print?', ['Every line of f.txt', 'Only the first line', 'The word line', 'Nothing'], 0),
@@ -4046,7 +4357,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
       Q('What does <code>sed -i</code> do?', ['Edits the file itself instead of just printing', 'Ignores case', 'Shows line numbers', 'Inserts a line'], 0),
     ],
     'u12l3#5': [
-      Q("In <code>awk '{ print NF }'</code>, what is printed?", ['The number of columns on each line', 'The line number', 'The last column', 'Nothing'], 0),
+      Q('In awk, what is <code>$0</code>?', ['The whole line', 'The first column', 'The line number', 'Zero'], 0),
       Q('When does an awk <code>END</code> block run?', ['After the last line has been read', 'Before the first line', 'On every line', 'Only on errors'], 0),
     ],
   };
@@ -4060,7 +4371,7 @@ pre.out { white-space: pre-wrap; font: inherit; }
 (function () {
   'use strict';
   const { Shell, stripMarks, COMMANDS, KEYWORDS } = window.ShellPathOS;
-  const { UNITS, HOME, VERSIONS, stepVersion, lessonVersion } = window.ShellPathCourse;
+  const { UNITS, HOME, VERSIONS, stepVersion, lessonVersion, gradeFill } = window.ShellPathCourse;
 
   const STORE = 'shellpath-progress-v1';
   const MAX_HEARTS = 5;
@@ -4136,7 +4447,8 @@ pre.out { white-space: pre-wrap; font: inherit; }
   const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
   const fileName = (l) => slug(l.title) + (l.challenge ? '.ctf' : '.sh');
   const unitDir = (u) => `unit_${String(UNITS.indexOf(u) + 1).padStart(2, '0')}`;
-  const isUnlocked = (id) => { const i = FLAT.findIndex((x) => x.lesson.id === id); return i === 0 || !!S.done[FLAT[i - 1].lesson.id]; };
+  // Open if already done (new lessons can be added before finished ones) or the one before it is done.
+  const isUnlocked = (id) => { const i = FLAT.findIndex((x) => x.lesson.id === id); return i === 0 || !!S.done[id] || !!S.done[FLAT[i - 1].lesson.id]; };
   const part2Unlocked = () => FLAT.filter((f) => f.unit.part !== 2).every((f) => S.done[f.lesson.id]);
   const currentId = () => { const x = FLAT.find((f) => !S.done[f.lesson.id]); return x ? x.lesson.id : null; };
   const doneCount = () => FLAT.filter((f) => S.done[f.lesson.id]).length;
@@ -4766,13 +5078,21 @@ pre.out { white-space: pre-wrap; font: inherit; }
   }
 
   /* fill */
-  function diagnose(input, s) {
+  // Explain a wrong typed answer: what kind of mistake it is, and what it would really do.
+  function diagnose(input, s, graded) {
     const first = input.trim().split(/\s+/)[0];
     const want = s.answers[0].split(' ')[0];
     const known = COMMANDS.includes(first) || KEYWORDS.includes(first) || /^[A-Za-z_]\w*=/.test(first);
-    if (!known) return `<code>${esc(first)}</code> is not a Linux command. `;
-    if (first !== want) return `<code>${esc(first)}</code> is a real command, but not the one for this job. `;
-    return 'right command, but the rest is a little off. ';
+    let msg;
+    if (!known) msg = `<code>${esc(first)}</code> is not a Linux command. `;
+    else if (first !== want) msg = `<code>${esc(first)}</code> is a real command, but not the one for this job. `;
+    else msg = 'right command, but it does something different. ';
+    const err = graded && graded.got && graded.got.err;
+    if (known && err) msg += `<br>if you ran it, you would get: <code>${esc(err.split('\n')[0])}</code><br>`;
+    if (/(^|\s)~/.test(input) && !s.answers.some((a) => a.includes('~'))) {
+      msg += ' remember: <code>~</code> means your home directory, <code>/home/learner</code>. a path that starts with <code>/</code> starts from the very top instead.<br>';
+    }
+    return msg;
   }
   function drawFill(st, s) {
     st.innerHTML = `${kindLabel(s, 'TYPE THE COMMAND')}<h1>${s.q}</h1>
@@ -4797,11 +5117,14 @@ pre.out { white-space: pre-wrap; font: inherit; }
         return;
       }
       L.answered++; inp.disabled = true; L.state = 'checked';
-      const ok = s.answers.some((a) => normCmd(a) === normCmd(inp.value));
+      const worldFn = s.from ? s.from.lesson.world : L.lesson && L.lesson.world;
+      let graded;
+      try { graded = gradeFill(s, inp.value, worldFn); } catch (e) { graded = { ok: s.answers.some((a) => normCmd(a) === normCmd(inp.value)) }; }
+      const ok = graded.ok;
       recordAnswer(s, ok);
       if (!ok) wrong(s);
       setBar(ok ? (s.review ? 'still in memory.' : praise()) : (L.practice ? 'not quite.' : 'not quite. -1 hp'), ok ? 'ok' : 'bad',
-        ok ? '' : diagnose(inp.value, s) + `one correct answer: <code>${esc(s.answers[0])}</code>`,
+        ok ? '' : diagnose(inp.value, s, graded) + `one correct answer: <code>${esc(s.answers[0])}</code>`,
         { label: 'continue', enabled: true, fn: ok ? next : afterWrongContinue });
       focusPrimary();
     };

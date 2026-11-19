@@ -67,14 +67,39 @@
   const linesOf = (t) => (t === '' ? [] : t.replace(/\n$/, '').split('\n'));
   const res = (out, err, code) => ({ out: out || '', err: err || '', code: code === undefined ? (err ? 1 : 0) : code });
 
-  // Split args into single-letter flags and the rest. "-la" -> l, a.
-  function flags(args) {
+  // Long option names and the short letter each one means.
+  const LONG = {
+    all: 'a', recursive: 'r', force: 'f', parents: 'p', 'ignore-case': 'i', count: 'c', 'line-number': 'n',
+    'invert-match': 'v', reverse: 'r', 'numeric-sort': 'n', unique: 'u', lines: 'l', words: 'w', bytes: 'c',
+    chars: 'm', verbose: 'v', 'human-readable': 'h', quiet: 'q', silent: 'q', number: 'n', 'files-with-matches': 'l',
+    'word-regexp': 'w', check: 'c', repeated: 'd', interactive: 'i',
+  };
+  const badOpt = (cmd, msg) => res('', `${cmd}: ${msg}\nTry '${cmd} --help' for more information.`, 2);
+
+  // Split args into option letters and everything else. "-la" -> l, a. "--all" -> a.
+  // With `allowed`, an option the command doesn't have is an error, like real Linux.
+  function flags(args, allowed, cmd) {
     const f = new Set(); const rest = [];
     let done = false;
     for (const a of args) {
       if (!done && a === '--') { done = true; continue; }
-      if (!done && /^-[a-zA-Z1]+$/.test(a)) a.slice(1).split('').forEach((c) => f.add(c));
-      else rest.push(a);
+      if (!done && a.startsWith('--') && a.length > 2) {
+        const letter = LONG[a.slice(2)];
+        if (!letter || (allowed && !allowed.includes(letter))) {
+          if (allowed) return { f, rest, err: badOpt(cmd, `unrecognized option '${a}'`) };
+          rest.push(a); continue;
+        }
+        f.add(letter); continue;
+      }
+      const digitsOnly = /^-\d+$/.test(a);
+      if (!done && /^-[a-zA-Z0-9]+$/.test(a) && (!digitsOnly || (allowed && [...a.slice(1)].every((c) => allowed.includes(c))) || (!allowed && a === '-1'))) {
+        for (const c of a.slice(1)) {
+          if (allowed && !allowed.includes(c)) return { f, rest, err: badOpt(cmd, `invalid option -- '${c}'`) };
+          f.add(c);
+        }
+        continue;
+      }
+      rest.push(a);
     }
     return { f, rest };
   }
@@ -85,6 +110,7 @@
     for (let i = 0; i < args.length; i++) {
       const a = args[i];
       if (a === '-n') { n = parseInt(args[++i], 10); }
+      else if (/^--lines=\d+$/.test(a)) n = parseInt(a.slice(8), 10);
       else if (/^-n\d+$/.test(a)) n = parseInt(a.slice(2), 10);
       else if (/^-\d+$/.test(a)) n = parseInt(a.slice(1), 10);
       else rest.push(a);
@@ -139,6 +165,115 @@
     hostname: 'print the computer name',
   };
 
+  // What `COMMAND --help` prints (shortened from the real thing).
+  const HELP = {
+    ls: `Usage: ls [OPTION]... [FILE]...
+List information about the FILEs (the current directory by default).
+
+  -a, --all              do not hide entries starting with .
+  -l                     use a long listing format
+  -h, --human-readable   with -l, print sizes like 1.5K
+  -r, --reverse          reverse the order
+  -S                     sort by file size, largest first
+  -t                     sort by time, newest first
+  -1                     list one file per line
+      --help             show this help`,
+    cat: `Usage: cat [OPTION]... [FILE]...
+Print FILEs to the screen, one after another.
+
+  -n, --number           number all output lines
+      --help             show this help`,
+    wc: `Usage: wc [OPTION]... [FILE]...
+Print line, word and byte counts for each FILE.
+
+  -c, --bytes            print the byte counts
+  -m, --chars            print the character counts
+  -l, --lines            print the line counts
+  -w, --words            print the word counts
+      --help             show this help`,
+    head: `Usage: head [OPTION]... [FILE]...
+Print the first 10 lines of each FILE.
+
+  -n, --lines=NUM        print the first NUM lines instead of 10
+      --help             show this help`,
+    tail: `Usage: tail [OPTION]... [FILE]...
+Print the last 10 lines of each FILE.
+
+  -n, --lines=NUM        print the last NUM lines instead of 10
+      --help             show this help`,
+    mkdir: `Usage: mkdir [OPTION]... DIRECTORY...
+Create the DIRECTORY(ies), if they do not already exist.
+
+  -p, --parents          make parent directories as needed, no error if existing
+  -v, --verbose          print a message for each created directory
+      --help             show this help`,
+    rm: `Usage: rm [OPTION]... FILE...
+Remove (unlink) the FILE(s).
+
+  -f, --force            ignore files that don't exist, never ask
+  -r, -R, --recursive    remove directories and their contents
+  -v, --verbose          explain what is being done
+      --help             show this help`,
+    cp: `Usage: cp [OPTION]... SOURCE... DEST
+Copy SOURCE to DEST, or several SOURCEs into a directory.
+
+  -r, -R, --recursive    copy directories and everything in them
+  -v, --verbose          explain what is being done
+      --help             show this help`,
+    mv: `Usage: mv [OPTION]... SOURCE... DEST
+Rename SOURCE to DEST, or move SOURCE(s) into a directory.
+
+  -v, --verbose          explain what is being done
+      --help             show this help`,
+    grep: `Usage: grep [OPTION]... PATTERN [FILE]...
+Search for PATTERN in each FILE.
+
+  -i, --ignore-case      ignore uppercase/lowercase differences
+  -v, --invert-match     select the lines that do NOT match
+  -w, --word-regexp      match only whole words
+  -c, --count            print only a count of matching lines
+  -n, --line-number      print the line number with each line
+  -l, --files-with-matches  print only the names of matching files
+  -r, --recursive        search every file in a directory
+  -q, --quiet            print nothing; only the exit code says if it matched
+      --help             show this help`,
+    sort: `Usage: sort [OPTION]... [FILE]...
+Write the lines of FILE(s) in sorted order.
+
+  -n, --numeric-sort     compare as numbers
+  -r, --reverse          reverse the result
+  -u, --unique           drop repeated lines
+  -c, --check            only check if the input is already sorted
+      --help             show this help`,
+    uniq: `Usage: uniq [OPTION]... [FILE]
+Drop repeated lines that are next to each other.
+
+  -c, --count            put the number of times each line appeared in front
+  -d, --repeated         only print lines that were repeated
+  -u, --unique           only print lines that were not repeated
+      --help             show this help`,
+    cut: `Usage: cut OPTION... [FILE]...
+Print selected parts of each line.
+
+  -d, --delimiter=DELIM  use DELIM to split the line (default: tab)
+  -f, --fields=LIST      print only these fields, e.g. -f 1 or -f 1,3
+      --help             show this help`,
+    find: `Usage: find [PATH...] [EXPRESSION]
+Search for files in a directory tree.
+
+  -name PATTERN          file name matches PATTERN, like "*.txt"
+  -iname PATTERN         same, ignoring uppercase/lowercase
+  -type f                only files
+  -type d                only directories
+      --help             show this help`,
+    chmod: `Usage: chmod MODE FILE...
+Change the permissions of each FILE.
+
+  MODE can be letters, like +x  u+x  go-w,
+  or three digits, like 755  644  600.
+      --help             show this help`,
+  };
+
   const TYPOS = { print: 'echo', say: 'echo', write: 'echo', dir: 'ls', cls: 'clear', type: 'cat', del: 'rm', copy: 'cp', move: 'mv', md: 'mkdir', sl: 'ls', 'cd..': 'cd ..', exit: null, quit: null };
 
   /* ---------- Shell ---------- */
@@ -175,9 +310,10 @@
       return name;
     }
 
-    longLine(name, n, tty) {
+    longLine(name, n, tty, human) {
       const d = new Date(n.mtime);
-      const size = n.type === 'dir' ? 4096 : n.content.length;
+      const bytes = n.type === 'dir' ? 4096 : n.content.length;
+      const size = !human || bytes < 1024 ? bytes : (bytes / 1024).toFixed(bytes < 10240 ? 1 : 0) + 'K';
       const date = `${MONTHS[d.getMonth()]} ${String(d.getDate()).padStart(2)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
       return `${n.type === 'dir' ? 'd' : '-'}${n.mode} 1 ${n.owner.padEnd(7)} ${n.owner.padEnd(7)} ${String(size).padStart(5)} ${date} ${this.colorName(name, n, tty)}`;
     }
@@ -615,7 +751,9 @@
       let r;
       if (this.env.funcs.has(name)) return this.callFunction(name, args, io);
       if (name.includes('/')) r = this.runFile(name, args, io, false);
-      else if (Object.prototype.hasOwnProperty.call(CMDS, name)) {
+      else if (Object.prototype.hasOwnProperty.call(CMDS, name) && args.includes('--help') && (HELP[name] || MAN[name]) && name !== 'echo') {
+        r = res(HELP[name] || `Usage: ${name} ...\n${name} - ${MAN[name]}`);
+      } else if (Object.prototype.hasOwnProperty.call(CMDS, name)) {
         try { r = CMDS[name].call(this, args, io); }
         catch (e) { if (e instanceof ShellError) r = res('', `${name}: ${e.message}`, 1); else throw e; }
       } else r = this.notFound(name);
@@ -1133,23 +1271,28 @@
     },
 
     ls(args, io) {
-      const { f, rest } = flags(args);
+      const { f, rest, err: optErr } = flags(args, 'alhrtS1', 'ls');
+      if (optErr) return optErr;
       const targets = rest.length ? rest : ['.'];
       const out = []; const err = [];
       const all = f.has('a'); const long = f.has('l'); const one = f.has('1') || !io.tty;
       targets.forEach((t, ti) => {
         const p = this.abs(t); const n = this.fs.get(p);
         if (!n) { err.push(`ls: cannot access '${t}': No such file or directory`); return; }
-        if (n.type === 'file') { out.push(long ? this.longLine(t, n, io.tty) : this.colorName(t, n, io.tty)); return; }
+        if (n.type === 'file') { out.push(long ? this.longLine(t, n, io.tty, f.has('h')) : this.colorName(t, n, io.tty)); return; }
         if (!this.can(n, 'r')) { err.push(`ls: cannot open directory '${t}': Permission denied`); return; }
         let names = Object.keys(n.children).sort((a, b) => a.replace(/^\./, '').localeCompare(b.replace(/^\./, '')));
+        const sizeOf = (x) => (x.type === 'dir' ? 4096 : x.content.length);
+        if (f.has('S')) names.sort((a, b) => sizeOf(n.children[b]) - sizeOf(n.children[a]));
+        else if (f.has('t')) names.sort((a, b) => n.children[b].mtime - n.children[a].mtime);
+        if (f.has('r')) names.reverse();
         if (!all) names = names.filter((x) => !x.startsWith('.'));
         else names = ['.', '..', ...names];
         const nodeOf = (nm) => (nm === '.' ? n : nm === '..' ? this.fs.get(this.fs.norm('..', p)) : n.children[nm]);
         if (targets.length > 1) out.push((ti ? '\n' : '') + t + ':');
         if (long) {
           out.push('total ' + names.length * 4);
-          names.forEach((nm) => out.push(this.longLine(nm, nodeOf(nm), io.tty)));
+          names.forEach((nm) => out.push(this.longLine(nm, nodeOf(nm), io.tty, f.has('h'))));
         } else if (names.length) {
           const items = names.map((nm) => this.colorName(nm, nodeOf(nm), io.tty));
           out.push(items.join(one ? '\n' : '  '));
@@ -1178,7 +1321,8 @@
     },
 
     cat(args, io) {
-      const { f, rest } = flags(args);
+      const { f, rest, err: optErr } = flags(args, 'n', 'cat');
+      if (optErr) return optErr;
       const { items, err } = this.readInputs('cat', rest, io.stdin);
       let text = items.map((x) => x.text.replace(/\n$/, '')).filter((x, i) => x !== '' || items[i].text !== '').join('\n');
       if (f.has('n')) text = linesOf(text).map((l, i) => `${String(i + 1).padStart(6)}  ${l}`).join('\n');
@@ -1189,8 +1333,10 @@
     tail(args, io) { return headTail.call(this, 'tail', args, io); },
 
     wc(args, io) {
-      const { f, rest } = flags(args);
+      const { f, rest, err: optErr } = flags(args, 'lwcm', 'wc');
+      if (optErr) return optErr;
       const { items, err } = this.readInputs('wc', rest, io.stdin);
+      if (f.has('m')) f.add('c');
       const only = f.has('l') || f.has('w') || f.has('c');
       const rows = items.map((x) => {
         const l = (x.text.match(/\n/g) || []).length;
@@ -1206,9 +1352,10 @@
     },
 
     mkdir(args) {
-      const { f, rest } = flags(args);
+      const { f, rest, err: optErr } = flags(args, 'pv', 'mkdir');
+      if (optErr) return optErr;
       if (!rest.length) return res('', 'mkdir: missing operand', 1);
-      const errs = [];
+      const errs = []; const made = [];
       for (const name of rest) {
         const p = this.abs(name);
         if (this.fs.get(p)) { if (!f.has('p')) errs.push(`mkdir: cannot create directory '${name}': File exists`); continue; }
@@ -1221,12 +1368,13 @@
             if (!isLast && !f.has('p')) { errs.push(`mkdir: cannot create directory '${name}': No such file or directory`); ok = false; break; }
             if (!this.can(node, 'w')) { errs.push(`mkdir: cannot create directory '${name}': Permission denied`); ok = false; break; }
             next = node.children[parts[i]] = mkDir(this.user);
+            if (f.has('v')) { const tp = name.replace(/\/+$/, '').split('/'); made.push(`mkdir: created directory '${tp.slice(0, tp.length - (parts.length - 1 - i)).join('/') || '/'}'`); }
           } else if (next.type !== 'dir') { errs.push(`mkdir: cannot create directory '${name}': Not a directory`); ok = false; break; }
           node = next;
         }
         if (!ok) continue;
       }
-      return res('', errs.join('\n'));
+      return res(made.join('\n'), errs.join('\n'));
     },
 
     touch(args) {
@@ -1244,9 +1392,10 @@
     },
 
     rm(args) {
-      const { f, rest } = flags(args);
+      const { f, rest, err: optErr } = flags(args, 'rRfvi', 'rm');
+      if (optErr) return optErr;
       if (!rest.length) return res('', 'rm: missing operand', 1);
-      const errs = [];
+      const errs = []; const said = [];
       for (const a of rest) {
         const p = this.abs(a);
         if (p === '/') { errs.push("rm: it is dangerous to operate recursively on '/'\nrm: use --no-preserve-root to override this failsafe (please don't)"); continue; }
@@ -1256,9 +1405,13 @@
         if (this.cwd === p || this.cwd.startsWith(p + '/')) { errs.push(`rm: cannot remove '${a}': you are standing inside it. cd somewhere else first`); continue; }
         const [dp, base] = this.fs.split(p); const dir = this.fs.get(dp);
         if (!this.can(dir, 'w')) { errs.push(`rm: cannot remove '${a}': Permission denied`); continue; }
+        if (f.has('v')) {
+          const walk = (x, label) => { if (x.type === 'dir') { for (const k of Object.keys(x.children)) walk(x.children[k], label + '/' + k); said.push(`removed directory '${label}'`); } else said.push(`removed '${label}'`); };
+          walk(n, a.replace(/\/$/, ''));
+        }
         delete dir.children[base];
       }
-      return res('', errs.join('\n'));
+      return res(said.join('\n'), errs.join('\n'));
     },
 
     rmdir(args) {
@@ -1282,11 +1435,12 @@
     mv(args) { return copyMove.call(this, 'mv', args); },
 
     grep(args, io) {
-      const { f, rest } = flags(args);
+      const { f, rest, err: optErr } = flags(args, 'icnvrlqw', 'grep');
+      if (optErr) return optErr;
       if (!rest.length) return res('', 'usage: grep [-icnvr] PATTERN [FILE...]', 2);
       const [pat, ...files] = rest;
       let re;
-      try { re = new RegExp(pat, f.has('i') ? 'i' : ''); }
+      try { re = new RegExp(f.has('w') ? `\\b(?:${pat})\\b` : pat, f.has('i') ? 'i' : ''); }
       catch (e) { re = new RegExp(pat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), f.has('i') ? 'i' : ''); }
       const reG = new RegExp(re.source, re.flags + 'g');
       let inputs; let err = '';
@@ -1357,10 +1511,20 @@
     },
 
     sort(args, io) {
-      const { f, rest } = flags(args);
+      const { f, rest, err: optErr } = flags(args, 'rnuc', 'sort');
+      if (optErr) return optErr;
       const { items, err } = this.readInputs('sort', rest, io.stdin);
       let ls = items.flatMap((x) => linesOf(x.text));
-      if (f.has('n')) ls.sort((a, b) => (parseFloat(a) || 0) - (parseFloat(b) || 0));
+      if (f.has('c')) {
+        // -c only checks whether the input is already sorted. It prints nothing if it is.
+        for (let k = 1; k < ls.length; k++) {
+          const bad = f.has('n') ? (parseFloat(ls[k]) || 0) < (parseFloat(ls[k - 1]) || 0) : ls[k] < ls[k - 1];
+          if (f.has('r') ? !bad && ls[k] !== ls[k - 1] : bad) return res('', `sort: ${rest[0] || '-'}:${k + 1}: disorder: ${ls[k]}`, 1);
+        }
+        return res('', err);
+      }
+      // Like GNU sort: lines with equal numbers fall back to comparing the whole line.
+      if (f.has('n')) ls.sort((a, b) => ((parseFloat(a) || 0) - (parseFloat(b) || 0)) || (a < b ? -1 : a > b ? 1 : 0));
       else ls.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
       if (f.has('r')) ls.reverse();
       if (f.has('u')) ls = ls.filter((l, i) => i === 0 || l !== ls[i - 1]);
@@ -1368,7 +1532,8 @@
     },
 
     uniq(args, io) {
-      const { f, rest } = flags(args);
+      const { f, rest, err: optErr } = flags(args, 'cdu', 'uniq');
+      if (optErr) return optErr;
       const { items, err } = this.readInputs('uniq', rest, io.stdin);
       const ls = items.flatMap((x) => linesOf(x.text));
       const groups = [];
@@ -1376,7 +1541,8 @@
         if (groups.length && groups[groups.length - 1].l === l) groups[groups.length - 1].n++;
         else groups.push({ l, n: 1 });
       }
-      return res(groups.map((g) => (f.has('c') ? String(g.n).padStart(7) + ' ' : '') + g.l).join('\n'), err);
+      const kept = groups.filter((g) => (f.has('d') ? g.n > 1 : true) && (f.has('u') ? g.n === 1 : true));
+      return res(kept.map((g) => (f.has('c') ? String(g.n).padStart(7) + ' ' : '') + g.l).join('\n'), err);
     },
 
     cut(args, io) {
@@ -1796,7 +1962,9 @@
   }
 
   function copyMove(cmd, args) {
-    const { f, rest } = flags(args);
+    const { f, rest, err: optErr } = flags(args, cmd === 'cp' ? 'rRvif' : 'vif', cmd);
+    if (optErr) return optErr;
+    const said = [];
     if (rest.length < 2) return res('', `${cmd}: missing destination file operand after '${rest[0] || ''}'`, 1);
     const dest = rest[rest.length - 1]; const srcs = rest.slice(0, -1);
     const dp = this.abs(dest); const dn = this.fs.get(dp);
@@ -1816,6 +1984,8 @@
       if (!this.can(tdir, 'w')) { errs.push(`${cmd}: cannot create '${dest}': Permission denied`); continue; }
       const existing = tdir.children[tbase];
       if (existing && existing.type === 'dir' && sn.type !== 'dir') { errs.push(`${cmd}: cannot overwrite directory '${dest}' with non-directory`); continue; }
+      const shownTarget = dn && dn.type === 'dir' ? dest.replace(/\/$/, '') + '/' + this.fs.split(sp)[1] : dest;
+      if (f.has('v')) said.push(`${cmd === 'mv' ? 'renamed ' : ''}'${s}' -> '${shownTarget}'`);
       if (cmd === 'cp') tdir.children[tbase] = cloneNode(sn, this.user);
       else {
         const [sdp, sbase] = this.fs.split(sp); const sdir = this.fs.get(sdp);
@@ -1825,7 +1995,7 @@
         if (this.cwd === sp || this.cwd.startsWith(sp + '/')) this.cwd = target + this.cwd.slice(sp.length);
       }
     }
-    return res('', errs.join('\n'));
+    return res(said.join('\n'), errs.join('\n'));
   }
 
   global.ShellPathOS = {
