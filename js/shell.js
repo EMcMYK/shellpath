@@ -258,6 +258,12 @@ Print selected parts of each line.
   -d, --delimiter=DELIM  use DELIM to split the line (default: tab)
   -f, --fields=LIST      print only these fields, e.g. -f 1 or -f 1,3
       --help             show this help`,
+    rmdir: `Usage: rmdir [OPTION]... DIRECTORY...
+Remove the DIRECTORY(ies), if they are empty. (For a full directory, use rm -r.)
+
+  -p, --parents          remove DIRECTORY and its empty parents too
+  -v, --verbose          print a message for each directory removed
+      --help             show this help`,
     find: `Usage: find [PATH...] [EXPRESSION]
 Search for files in a directory tree.
 
@@ -771,6 +777,8 @@ Change the permissions of each FILE.
         return res('', `${name}: not available here. ShellPath has nano: try  nano FILE`, 127);
       }
       if (name === '[[') return res('', '[[: ShellPath supports single brackets. Use  [ ... ]  instead', 127);
+      const near = Object.keys(CMDS).filter((c) => /^[a-z]/.test(c) && c.length > 1 && typoDistance(c, name) === 1);
+      if (near.length && name.length > 2) return res('', `${name}: command not found. Did you mean: ${near.slice(0, 3).join(', ')}?`, 127);
       return res('', `${name}: command not found`, 127);
     }
     callFunction(name, args, io) {
@@ -928,6 +936,19 @@ Change the permissions of each FILE.
     return { vars, exported: new Set(e.exported), funcs: new Map(), params: args, name, locals: [] };
   }
   const lineCount = (s) => s.split('\n').length;
+  // Edit distance where swapping two neighbors counts as one typo (Damerau-Levenshtein).
+  function typoDistance(a, b) {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      }
+    }
+    return d[a.length][b.length];
+  }
   // Join a multi-line command into one history line, the way bash does.
   function oneLine(src) {
     const lines = src.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -1415,8 +1436,11 @@ Change the permissions of each FILE.
     },
 
     rmdir(args) {
+      const { f, rest, err: optErr } = flags(args, 'pv', 'rmdir');
+      if (optErr) return optErr;
+      args = rest;
       if (!args.length) return res('', 'rmdir: missing operand', 1);
-      const errs = [];
+      const errs = []; const said = [];
       for (const a of args) {
         const p = this.abs(a); const n = this.fs.get(p);
         if (!n) errs.push(`rmdir: failed to remove '${a}': No such file or directory`);
@@ -1425,10 +1449,10 @@ Change the permissions of each FILE.
         else {
           const [dp, base] = this.fs.split(p); const dir = this.fs.get(dp);
           if (!this.can(dir, 'w')) errs.push(`rmdir: failed to remove '${a}': Permission denied`);
-          else delete dir.children[base];
+          else { delete dir.children[base]; if (f.has('v')) said.push(`rmdir: removing directory, '${a}'`); }
         }
       }
-      return res('', errs.join('\n'));
+      return res(said.join('\n'), errs.join('\n'));
     },
 
     cp(args) { return copyMove.call(this, 'cp', args); },
@@ -1999,7 +2023,7 @@ Change the permissions of each FILE.
   }
 
   global.ShellPathOS = {
-    Shell, FS, HOME, stripMarks, MAN, CMDS, res, linesOf, streamText, formatPrintf, ShellError, Flow,
+    Shell, FS, HOME, stripMarks, MAN, CMDS, res, linesOf, streamText, formatPrintf, ShellError, Flow, typoDistance,
     get COMMANDS() { return Object.keys(CMDS); },
     KEYWORDS: ['if', 'then', 'else', 'elif', 'fi', 'for', 'while', 'until', 'do', 'done', 'in', 'function', '{', '}', '!', '[[', '((' ],
   };

@@ -112,6 +112,31 @@ for (const f of ['js/lessons.js', 'js/app.js', 'js/shell.js', 'README.md']) {
     if (!!fruit.check(ctx) === want) passes++; else { fails++; console.log(`FAIL fruit check for "${cmd}" should be ${want}`); }
   }
 }
+// Spelling slips get a retry; real mistakes (other options, other commands) do not.
+{
+  const C = globalThis.ShellPathCourse;
+  for (const [answers, input, want] of [
+    [['grep -i linux notes.txt'], 'grep -i linux notex.txt', true],
+    [['wc -l notes.txt'], 'wc -l notex.txt', true],
+    [['grep -i linux notes.txt'], 'grpe -i linux notes.txt', true],
+    [['rm -r old'], 'rm -f old', false],
+    [['cat todo.txt'], 'cut todo.txt', false],
+    [['echo I love Linux'], 'echo I love Windows', false],
+  ]) {
+    const got = !!C.nearMiss(answers, input);
+    if (got === want) passes++; else { fails++; console.log(`FAIL nearMiss "${input}" vs "${answers[0]}" gave ${got}`); }
+  }
+  // Recall questions are graded against sample files, so other correct option mixes count.
+  const recallOld = UNITS.flatMap((u) => u.lessons).flatMap((l) => l.steps || []).find((st) => st.recall && st.recall.answers[0] === 'rm -rv old');
+  const g = C.gradeFill({ answers: recallOld.recall.answers, setup: recallOld.recall.setup }, 'rm -rfv old', () => C.helpers.world());
+  if (g.ok) passes++; else { fails++; console.log('FAIL rm -rfv old should count'); }
+  // Morning report needs the real date, not the word "date".
+  const morning = UNITS.flatMap((u) => u.lessons).find((l) => l.id === 'u7c');
+  const sh = new Shell(morning.world(), HOME);
+  sh.writeFile('morning.sh', '#!/bin/bash\necho "Good morning"\necho date\nls Documents\n', false);
+  const dateGoal = morning.goals.find((gl) => /date/.test(gl.text));
+  if (!dateGoal.check({ line: 'nano morning.sh', cmds: [], code: 0, out: '', sh })) passes++; else { fails++; console.log('FAIL echo date should not pass the date goal'); }
+}
 // Every alternate version must have the same shape as the step it replaces.
 for (const u of UNITS) for (const l of u.lessons) (l.steps || []).forEach((s, i) => {
   (s.alt || []).forEach((a, k) => {

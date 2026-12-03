@@ -2,7 +2,8 @@
 (function () {
   'use strict';
   const { Shell, stripMarks, COMMANDS, KEYWORDS } = window.ShellPathOS;
-  const { UNITS, HOME, VERSIONS, stepVersion, lessonVersion, gradeFill } = window.ShellPathCourse;
+  const { UNITS, HOME, VERSIONS, stepVersion, lessonVersion, gradeFill, nearMiss } = window.ShellPathCourse;
+  const { typoDistance } = window.ShellPathOS;
 
   const STORE = 'shellpath-progress-v1';
   const MAX_HEARTS = 5;
@@ -92,8 +93,9 @@
     if (f.lesson.challenge) return;
     f.lesson.steps.forEach((s, si) => {
       s._id = f.lesson.id + '#' + si;
+      if (s.noReview) return; // only makes sense right after its lesson's own steps
       if (s.type === 'quiz' || s.type === 'fill') REVIEW.push({ id: s._id, fi, step: s });
-      else if (s.type === 'task' && s.recall) REVIEW.push({ id: s._id, fi, step: { type: 'fill', q: s.recall.q, answers: s.recall.answers, hint: s.recall.hint } });
+      else if (s.type === 'task' && s.recall) REVIEW.push({ id: s._id, fi, step: { type: 'fill', q: s.recall.q, answers: s.recall.answers, hint: s.recall.hint, setup: s.recall.setup } });
     });
   });
   const missed = (id) => (S.missed && S.missed[id]) || 0;
@@ -299,11 +301,9 @@
     inp.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); const v = inp.value; inp.value = ''; homeCommand(v.trim() || 'start'); }
     });
-    if (!renderHome.scrolled) {
-      renderHome.scrolled = true;
-      const c = app.querySelector('.row.current');
-      if (c && doneCount() > 0) c.scrollIntoView({ block: 'center' });
-    }
+    // Bring "you are here" into view (a brand-new player sees the welcome screen first).
+    const c = app.querySelector('.row.current');
+    if (c && doneCount() > 0) c.scrollIntoView({ block: 'center' });
   }
 
   function homeSay(html, cmd) {
@@ -393,6 +393,8 @@
     }
     print(html) { const d = document.createElement('div'); d.innerHTML = html; this.out.appendChild(d); return d; }
     scroll() { this.body.scrollTop = this.body.scrollHeight; }
+    // Keep the line being typed on visible on the page, not just inside the terminal box.
+    reveal() { const line = this.el.querySelector('.term-line'); if (line && line.scrollIntoView && this.el.isConnected) line.scrollIntoView({ block: 'nearest' }); }
     exec(line) {
       if (this.mode === 'input') { this.pending.inputs.push(line); this.runPending(); return; }
       this.print((this.mode === 'cont' ? '&gt; ' : this.promptHTML()) + esc(line));
@@ -409,8 +411,8 @@
       this.mode = 'cmd';
       if (r.clear) { this.out.innerHTML = ''; p.start = 0; }
       for (const c of r.chunks) this.print(c.k === 'err' ? `<span class="t-err">${esc(stripMarks(c.t))}</span>` : termHTML(c.t));
-      if (r.needInput) { this.mode = 'input'; this.readPrompt = r.prompt || ''; this.update(); this.scroll(); return; }
-      this.update(); this.scroll();
+      if (r.needInput) { this.mode = 'input'; this.readPrompt = r.prompt || ''; this.update(); this.scroll(); this.reveal(); return; }
+      this.update(); this.scroll(); this.reveal();
       if (r.editor) { this.openEditor(r.editor, p.line, r.cmds); return; }
       const out = r.chunks.filter((c) => c.k === 'out').map((c) => stripMarks(c.t)).join('\n');
       if (p.line.trim()) this.onRun({ line: p.line, cmds: r.cmds, code: r.code, out, sh: this.sh });
@@ -542,7 +544,7 @@
   // Review questions go in as a warm-up at the start and then between topics (just before a
   // "new idea" step), so they never split a lesson's explanation from its exercise.
   function mixInReview(steps, fi) {
-    const pool = REVIEW.filter((r) => r.fi < fi);
+    const pool = REVIEW.filter((r) => r.fi < fi && S.done[FLAT[r.fi].lesson.id]);
     const want = steps.length >= 9 ? 3 : steps.length >= 6 ? 2 : 1;
     const picks = pickReview(pool, want, fi);
     if (!picks.length) return steps;
@@ -601,7 +603,7 @@
 
   function renderStep() {
     const step = L.queue[L.pos];
-    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null;
+    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null; L.typo = null; L.nudge = null; L.slips = 0;
     const title = L.practice ? '~/practice/review.sh' : `~/course/${unitDir(L.unit)}/${fileName(L.lesson)}`;
     app.innerHTML = `<div class="lesson" style="--u:var(--${L.unit.color})">
       <div class="lesson-top"><div class="wrap lesson-top-in">
@@ -747,6 +749,16 @@
         autoFocus(inp);
         return;
       }
+      let quick;
+      try { quick = gradeFill(s, inp.value, s.from ? s.from.lesson.world : L.lesson && L.lesson.world); } catch (e) { quick = { ok: false }; }
+      const slip = !quick.ok && nearMiss(s.answers, inp.value);
+      if (slip && L.slips < 2) {
+        // Just a spelling slip: let them fix it, no heart lost.
+        L.slips++;
+        document.getElementById('fill-note').innerHTML = `<div class="hint"><span class="lbl">almost:</span> check the spelling of <code>${esc(slip.typed)}</code> and try again. (no penalty)</div>`;
+        autoFocus(inp);
+        return;
+      }
       L.answered++; inp.disabled = true; L.state = 'checked';
       const worldFn = s.from ? s.from.lesson.world : L.lesson && L.lesson.world;
       let graded;
@@ -793,15 +805,34 @@
     const lvl = L.hintLevel;
     const NUDGE = {
       error: 'errors are normal. read the red text, it usually says what went wrong.',
-      close: 'close! that ran, but did not finish the job. check the spelling, and use <code>ls</code> to see what changed.',
+      close: 'close! that ran, but did not finish the job. compare it with the task and check the spelling.',
+      dollar: 'to <b>read</b> a variable, put a <code>$</code> in front of its name, like <code>$color</code>. without the <code>$</code>, it is just a word.',
     };
-    area.innerHTML = (L.nudge ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]} made a typo that changed a file? fix it with another command, or reset the files and try again.</div>` : '') +
+    const fileTip = L.nudgeChanged ? ' made a typo that changed a file? fix it with another command, or reset the files and try again.' : '';
+    const typoTip = L.typo ? `<div class="hint"><span class="lbl">typo?</span> there is no <code>${esc(L.typo.typed)}</code> here. did you mean <code>${esc(L.typo.meant)}</code>? check the spelling and try again.</div>` : '';
+    area.innerHTML = typoTip + (L.nudge && !L.typo ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]}${L.nudge === 'dollar' ? '' : fileTip}</div>` : '') +
       (lvl >= 1 ? `<div class="hint"><span class="lbl">hint:</span> ${esc(s.hint)}</div>` : '') +
       (lvl >= 2 ? `<div class="hint"><span class="lbl">type:</span> <code>${esc(s.answer)}</code>${s.script ? `<br><span class="lbl">then write this, save with ^O and exit with ^X:</span><pre class="example">${esc(s.script)}</pre>` : ''}</div>` : '') +
       `<div class="hint-row">${lvl < 2 ? `<button class="linkbtn" id="hint-btn">${lvl === 0 ? 'show a hint' : 'show me the answer'}</button>` : ''}${resetBtn}</div>`;
     document.getElementById('reset-files').onclick = resetFiles;
     const hb = document.getElementById('hint-btn');
     if (hb) hb.onclick = () => { L.hintLevel++; if (L.hintLevel === 2) L.usedAnswer = true; drawHintArea(s); L.term.focus(); };
+  }
+
+  // A name in the command that doesn't exist, but is one or two typos away from one that does.
+  function findTypo(ctx) {
+    const sh = ctx.sh;
+    for (const c of ctx.cmds) {
+      for (const a of c.args) {
+        if (a.startsWith('-') || a.length < 3 || sh.fs.get(sh.abs(a))) continue;
+        const [dp, base] = sh.fs.split(sh.abs(a));
+        const dir = sh.fs.get(dp);
+        if (!dir || dir.type !== 'dir' || base.length < 3) continue;
+        const near = Object.keys(dir.children).find((n) => n !== base && typoDistance(n.toLowerCase(), base.toLowerCase()) <= (base.length >= 8 ? 2 : 1));
+        if (near) return { typed: a, meant: a.slice(0, a.length - base.length) + near };
+      }
+    }
+    return null;
   }
 
   function onCommand(ctx) {
@@ -816,10 +847,13 @@
         setBar(praise(), 'ok', '', { label: 'continue', enabled: true, fn: next });
         focusPrimary();
       } else {
-        // A failed command, or the right command with a typo in it (e.g. a misspelled file name).
+        // Explain what probably went wrong: a misspelled name, a missing $, an error, or nearly right.
         const want = (s.answer || '').split(' ')[0];
-        const kind = ctx.code !== 0 ? 'error' : ctx.cmds.some((c) => c.name === want) ? 'close' : null;
-        if (kind && L.nudge !== kind) { L.nudge = kind; drawHintArea(s); }
+        const typo = findTypo(ctx);
+        const dollar = /\$/.test(s.answer || '') && !/\$/.test(ctx.line) && ctx.cmds.some((c) => c.name === want);
+        const kind = dollar ? 'dollar' : ctx.code !== 0 ? 'error' : ctx.cmds.some((c) => c.name === want) ? 'close' : null;
+        L.nudgeChanged = ctx.cmds.some((c) => ['mv', 'cp', 'rm', 'mkdir', 'touch', 'chmod', 'sed'].includes(c.name)) || />/.test(ctx.line);
+        if (kind !== L.nudge || JSON.stringify(typo) !== JSON.stringify(L.typo)) { L.nudge = kind; L.typo = typo; drawHintArea(s); }
       }
     } else if (s.type === 'challenge') checkGoals(ctx);
   }

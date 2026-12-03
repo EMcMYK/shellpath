@@ -75,7 +75,7 @@
             T('Run it.', (c) => ranScript('hello.sh')(c) && c.out.trim() !== '', './hello.sh', 'Dot, slash, then the file name.'),
             { type: 'learn', title: 'Another way to run it', body: '<p><code>bash hello.sh</code> runs a script even if it is not executable, because you are asking bash to read it directly.</p><p><code>./hello.sh</code> needs the <code>x</code> permission, and uses the <code>#!</code> line to pick the program.</p>' },
             { type: 'quiz', q: 'What does the <code>#!/bin/bash</code> line do?', choices: ['Tells Linux which program should run the script', 'Nothing, it is just a comment', 'Makes the file executable', 'Prints a title'], answer: 0 },
-            { type: 'fill', q: 'Type the command that runs <code>backup.sh</code> in this directory <b>without</b> making it executable first.', answers: ['bash backup.sh', 'sh backup.sh', 'bash ./backup.sh'], hint: 'Ask bash to read the file.' },
+            { type: 'fill', q: 'Type the command that runs <code>backup.sh</code> in this directory <b>without</b> making it executable first.', answers: ['bash backup.sh', 'sh backup.sh', 'bash ./backup.sh'], hint: 'Ask bash to read the file.', setup: { 'backup.sh': '#!/bin/bash\necho "backup done"\n' } },
           ],
         },
         {
@@ -85,7 +85,7 @@
           goals: [
             { text: 'Create <code>morning.sh</code> starting with <code>#!/bin/bash</code>', check: shebang('morning.sh') },
             { text: 'It prints a greeting containing the word <b>morning</b>', check: behaves('morning.sh', ['', [], (r) => /morning/i.test(r.out)]) },
-            { text: 'It prints today\'s date (use <code>date</code>)', check: scriptHas('morning.sh', /\bdate\b/) },
+            { text: 'It prints today\'s date (run the <code>date</code> command)', check: and(scriptHas('morning.sh', /\bdate\b/), behaves('morning.sh', ['', [], (r) => r.out.includes(String(new Date().getFullYear()))])) },
             { text: 'It lists your <code>Documents</code> directory', check: behaves('morning.sh', ['', [], (r) => r.out.includes('letter.txt')]) },
             { text: 'Make it executable and run it with <code>./morning.sh</code>', check: (c) => c.cmds.some((x) => x.name === './morning.sh') && c.code === 0 },
           ],
@@ -110,8 +110,8 @@
             { type: 'learn', title: 'Double vs single quotes', body: '<p>Inside <b>double quotes</b>, variables are replaced: <code>"Hi $name"</code> becomes <code>Hi Ed</code>.</p><p>Inside <b>single quotes</b>, nothing changes: <code>\'Hi $name\'</code> stays exactly <code>Hi $name</code>.</p><p>Quotes also keep spaces together, so a value can have more than one word.</p>' },
             { type: 'quiz', q: 'After <code>name=Ed</code>, what does <code>echo \'Hi $name\'</code> print?', choices: ['Hi $name', 'Hi Ed', 'Hi', 'An error'], answer: 0 },
             T('Make a variable called <code>greeting</code> holding the two words <b>good night</b>.', varIs('greeting', 'good night'), 'greeting="good night"', 'Two words need quotes around them.'),
-            { type: 'learn', title: 'Saving a command\'s output', body: '<p><code>$( )</code> runs a command and gives you its output, so you can store it:</p>', example: 'today=$(date +%A)\nfiles=$(ls | wc -l)\necho "It is $today and I have $files files"' },
-            T('Store the number of lines in <code>todo.txt</code> in a variable called <code>count</code>, using <code>$( )</code>.', (c) => c.sh.getVar('count').trim() === '5', 'count=$(wc -l < todo.txt)', 'wc -l < todo.txt prints just the number, without the file name.'),
+            { type: 'learn', title: 'Saving a command\'s output', body: '<p><code>$( )</code> runs a command and gives you its output, so you can store it.</p><p>One catch: <code>wc -l todo.txt</code> prints the number <i>and</i> the file name (<code>5 todo.txt</code>). To get just the number, give wc the file as its <b>input</b> instead, either with a pipe (<code>cat todo.txt | wc -l</code>) or with <code>&lt;</code>, which feeds a file into a command. It is the opposite of <code>&gt;</code>.</p>', example: 'today=$(date +%A)\nwc -l todo.txt\n5 todo.txt\nwc -l < todo.txt\n5\nlines=$(wc -l < todo.txt)' },
+            T('Store the number of lines in <code>todo.txt</code> in a variable called <code>count</code>, using <code>$( )</code>.', (c) => c.sh.getVar('count').trim() === '5', 'count=$(wc -l < todo.txt)', 'Put the command inside $( ). wc -l < todo.txt (or cat todo.txt | wc -l) prints just the number.'),
             T('Print <b>todo.txt has 5 lines</b> using your variable.', (c) => ran('echo')(c) && /todo\.txt has 5 lines/.test(c.out) && /\$\{?count/.test(c.line), 'echo "todo.txt has $count lines"', 'Use $count inside double quotes.'),
           ],
         },
@@ -377,8 +377,8 @@
       Q('Which line is a <b>comment</b> in a bash script?', ['# check the disk', '#!/bin/bash', 'echo "#1"', '// check the disk'], 0, '#! on the first line is special. Other lines starting with # are comments.'),
     ],
     'u7l2#6': [
-      F('Type the command that makes <code>tidy.sh</code> executable.', ['chmod +x tidy.sh', 'chmod u+x tidy.sh', 'chmod 755 tidy.sh', 'chmod a+x tidy.sh', 'chmod 744 tidy.sh', 'chmod 700 tidy.sh'], 'chmod with +x'),
-      F('Type the command that runs the executable script <code>tidy.sh</code> in this directory.', ['./tidy.sh', 'bash tidy.sh'], 'Dot, slash, then the file name.'),
+      F('Type the command that makes <code>tidy.sh</code> executable.', ['chmod +x tidy.sh', 'chmod u+x tidy.sh', 'chmod 755 tidy.sh', 'chmod a+x tidy.sh', 'chmod 744 tidy.sh', 'chmod 700 tidy.sh'], 'chmod with +x', { 'tidy.sh': '#!/bin/bash\necho tidy\n' }),
+      F('Type the command that runs the executable script <code>tidy.sh</code> in this directory.', ['./tidy.sh', 'bash tidy.sh'], 'Dot, slash, then the file name.', { 'tidy.sh': { __file: '#!/bin/bash\necho tidy\n', mode: 'rwxr-xr-x' } }),
     ],
     'u8l1#3': [
       Q('Which line correctly sets <code>count</code> to 10?', ['count=10', 'count = 10', '$count=10', 'set count 10'], 0),

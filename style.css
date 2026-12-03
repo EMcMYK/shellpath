@@ -103,12 +103,13 @@ pre.out { white-space: pre-wrap; font: inherit; }
 .row .st { color: var(--fg); }
 .row.done .st { color: var(--bright); }
 .row.done .name { color: var(--fg); }
-.row.current .st, .row.current .name { color: var(--amber); font-weight: 600; }
+.row.current { background: var(--fg); color: var(--sel-fg); }
+.row.current .st, .row.current .name, .row.current .ext { color: var(--sel-fg); font-weight: 600; }
 .row.locked { color: var(--dim); cursor: not-allowed; }
 .row.locked .name { color: var(--dim); }
 .row .ext { color: var(--dim); }
 .row .ctf { color: var(--red); }
-.row .here { color: var(--amber); animation: blink 1.6s steps(1) infinite; }
+.row .here { color: var(--sel-fg); font-weight: 600; }
 .legend { color: var(--dim); font-size: 0.86rem; }
 
 /* ---------- Home prompt ---------- */

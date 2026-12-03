@@ -111,12 +111,13 @@ pre.out { white-space: pre-wrap; font: inherit; }
 .row .st { color: var(--fg); }
 .row.done .st { color: var(--bright); }
 .row.done .name { color: var(--fg); }
-.row.current .st, .row.current .name { color: var(--amber); font-weight: 600; }
+.row.current { background: var(--fg); color: var(--sel-fg); }
+.row.current .st, .row.current .name, .row.current .ext { color: var(--sel-fg); font-weight: 600; }
 .row.locked { color: var(--dim); cursor: not-allowed; }
 .row.locked .name { color: var(--dim); }
 .row .ext { color: var(--dim); }
 .row .ctf { color: var(--red); }
-.row .here { color: var(--amber); animation: blink 1.6s steps(1) infinite; }
+.row .here { color: var(--sel-fg); font-weight: 600; }
 .legend { color: var(--dim); font-size: 0.86rem; }
 
 /* ---------- Home prompt ---------- */
@@ -541,6 +542,12 @@ Print selected parts of each line.
 
   -d, --delimiter=DELIM  use DELIM to split the line (default: tab)
   -f, --fields=LIST      print only these fields, e.g. -f 1 or -f 1,3
+      --help             show this help`,
+    rmdir: `Usage: rmdir [OPTION]... DIRECTORY...
+Remove the DIRECTORY(ies), if they are empty. (For a full directory, use rm -r.)
+
+  -p, --parents          remove DIRECTORY and its empty parents too
+  -v, --verbose          print a message for each directory removed
       --help             show this help`,
     find: `Usage: find [PATH...] [EXPRESSION]
 Search for files in a directory tree.
@@ -1055,6 +1062,8 @@ Change the permissions of each FILE.
         return res('', `${name}: not available here. ShellPath has nano: try  nano FILE`, 127);
       }
       if (name === '[[') return res('', '[[: ShellPath supports single brackets. Use  [ ... ]  instead', 127);
+      const near = Object.keys(CMDS).filter((c) => /^[a-z]/.test(c) && c.length > 1 && typoDistance(c, name) === 1);
+      if (near.length && name.length > 2) return res('', `${name}: command not found. Did you mean: ${near.slice(0, 3).join(', ')}?`, 127);
       return res('', `${name}: command not found`, 127);
     }
     callFunction(name, args, io) {
@@ -1212,6 +1221,19 @@ Change the permissions of each FILE.
     return { vars, exported: new Set(e.exported), funcs: new Map(), params: args, name, locals: [] };
   }
   const lineCount = (s) => s.split('\n').length;
+  // Edit distance where swapping two neighbors counts as one typo (Damerau-Levenshtein).
+  function typoDistance(a, b) {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      }
+    }
+    return d[a.length][b.length];
+  }
   // Join a multi-line command into one history line, the way bash does.
   function oneLine(src) {
     const lines = src.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -1699,8 +1721,11 @@ Change the permissions of each FILE.
     },
 
     rmdir(args) {
+      const { f, rest, err: optErr } = flags(args, 'pv', 'rmdir');
+      if (optErr) return optErr;
+      args = rest;
       if (!args.length) return res('', 'rmdir: missing operand', 1);
-      const errs = [];
+      const errs = []; const said = [];
       for (const a of args) {
         const p = this.abs(a); const n = this.fs.get(p);
         if (!n) errs.push(`rmdir: failed to remove '${a}': No such file or directory`);
@@ -1709,10 +1734,10 @@ Change the permissions of each FILE.
         else {
           const [dp, base] = this.fs.split(p); const dir = this.fs.get(dp);
           if (!this.can(dir, 'w')) errs.push(`rmdir: failed to remove '${a}': Permission denied`);
-          else delete dir.children[base];
+          else { delete dir.children[base]; if (f.has('v')) said.push(`rmdir: removing directory, '${a}'`); }
         }
       }
-      return res('', errs.join('\n'));
+      return res(said.join('\n'), errs.join('\n'));
     },
 
     cp(args) { return copyMove.call(this, 'cp', args); },
@@ -2283,7 +2308,7 @@ Change the permissions of each FILE.
   }
 
   global.ShellPathOS = {
-    Shell, FS, HOME, stripMarks, MAN, CMDS, res, linesOf, streamText, formatPrintf, ShellError, Flow,
+    Shell, FS, HOME, stripMarks, MAN, CMDS, res, linesOf, streamText, formatPrintf, ShellError, Flow, typoDistance,
     get COMMANDS() { return Object.keys(CMDS); },
     KEYWORDS: ['if', 'then', 'else', 'elif', 'fi', 'for', 'while', 'until', 'do', 'done', 'in', 'function', '{', '}', '!', '[[', '((' ],
   };
@@ -3062,7 +3087,7 @@ Change the permissions of each FILE.
             { type: 'learn', title: 'Folders inside folders', body: '<p>Files in Linux live in folders, which Linux people call <b>directories</b>. Directories can hold other directories, so they form a tree.</p><p>The very top of the tree is called the <b>root</b> and is written as a single slash: <code>/</code>.</p>', example: '/\n├── etc\n├── home\n│   └── learner   ← you live here\n├── tmp\n└── var' },
             { type: 'learn', title: 'pwd: print working directory', body: '<p>The directory you are in right now is your <b>working directory</b>. The <code>pwd</code> command prints it.</p>' },
             { type: 'task', goal: 'Find out where you are. Run <code>pwd</code>.', check: ran('pwd'), hint: 'Three letters: p w d.', answer: 'pwd', recall: { q: "Print the directory you are in right now.", answers: ["pwd"] } },
-            { type: 'quiz', q: 'What did <code>pwd</code> print?', choices: ['/home/learner', '/', '/learner/home', 'learner@shellpath'], answer: 0, explain: '/home/learner is your home directory. The ~ in the prompt is short for it.' },
+            { type: 'quiz', noReview: true, q: 'What did <code>pwd</code> print?', choices: ['/home/learner', '/', '/learner/home', 'learner@shellpath'], answer: 0, explain: '/home/learner is your home directory. The ~ in the prompt is short for it.' },
             { type: 'learn', title: 'ls: list', body: '<p><code>ls</code> lists what is inside a directory. Directories show up in <span class="t-dir">cyan</span> and ordinary files in plain text.</p>' },
             { type: 'task', goal: 'See what is in your home directory. Run <code>ls</code>.', check: ran('ls'), hint: 'Lowercase L, then s.', answer: 'ls' },
             { type: 'quiz', q: 'Which of these in your home directory is a <b>directory</b>?', choices: ['notes.txt', 'Documents', 'todo.txt', 'whoami'], answer: 1, explain: 'Documents was shown in cyan, which marks a directory.' },
@@ -3191,7 +3216,7 @@ Change the permissions of each FILE.
             { type: 'quiz', q: '<code>wc todo.txt</code> printed <code>5 15 86 todo.txt</code>. How many <b>lines</b> does it have?', choices: ['5', '15', '86', '1'], answer: 0, explain: 'Lines come first, then words, then characters.' },
             { type: 'learn', title: 'Just the lines', body: '<p><code>wc -l</code> prints only the number of lines. It is one of the most used commands in Linux.</p>' },
             { type: 'task', goal: 'Count the lines in <code>/var/log/syslog</code>.', check: ran('wc', (a) => hasFlag('l')(a) && argEnds('syslog')(a)), hint: 'wc -l /var/log/syslog', answer: 'wc -l /var/log/syslog', recall: { q: "<code>notes.txt</code> is in your current directory. Count just its lines.", answers: ["wc -l notes.txt"] } },
-            { type: 'quiz', q: 'How many lines does <code>/var/log/syslog</code> have?', choices: ['24', '10', '100', '3'], answer: 0 },
+            { type: 'quiz', noReview: true, q: 'How many lines does <code>/var/log/syslog</code> have?', choices: ['24', '10', '100', '3'], answer: 0 },
           ],
         },
         {
@@ -3252,13 +3277,13 @@ Change the permissions of each FILE.
             { type: 'learn', title: 'cp: copy', body: '<p><code>cp SOURCE DESTINATION</code> copies a file.</p>', example: 'cp notes.txt notes-backup.txt' },
             { type: 'task', goal: 'Make a backup copy of <code>notes.txt</code> called <code>notes-backup.txt</code>.', check: and(exists(HOME + '/notes.txt'), exists(HOME + '/notes-backup.txt')), hint: 'cp notes.txt notes-backup.txt', answer: 'cp notes.txt notes-backup.txt', recall: { q: "<code>todo.txt</code> is in your current directory. Copy it to a new file called <code>todo-old.txt</code>.", answers: ["cp todo.txt todo-old.txt"] } },
             { type: 'learn', title: 'mv: move and rename', body: '<p><code>mv</code> moves a file. If you "move" a file to a new name in the same place, you have renamed it. Linux has no separate rename command.</p>' },
-            { type: 'task', goal: 'Rename <code>notes-backup.txt</code> to <code>old-notes.txt</code>.', check: and(exists(HOME + '/old-notes.txt'), gone(HOME + '/notes-backup.txt')), hint: 'mv notes-backup.txt old-notes.txt', answer: 'mv notes-backup.txt old-notes.txt', recall: { q: "<code>draft.txt</code> is in your current directory. Rename it to <code>final.txt</code>.", answers: ["mv draft.txt final.txt"] } },
+            { type: 'task', goal: 'Rename <code>notes-backup.txt</code> to <code>old-notes.txt</code>.', check: and(exists(HOME + '/old-notes.txt'), gone(HOME + '/notes-backup.txt')), hint: 'mv notes-backup.txt old-notes.txt', answer: 'mv notes-backup.txt old-notes.txt', recall: { q: "<code>draft.txt</code> is in your current directory. Rename it to <code>final.txt</code>.", answers: ["mv draft.txt final.txt"], setup: { 'draft.txt': 'first draft\n' } } },
             { type: 'task', goal: 'Move <code>old-notes.txt</code> into the <code>Documents</code> directory.', check: and(exists(HOME + '/Documents/old-notes.txt'), gone(HOME + '/old-notes.txt')), hint: 'When the destination is a directory, the file goes inside it.', answer: 'mv old-notes.txt Documents' },
             { type: 'learn', title: 'Wildcards', body: '<p>The star <code>*</code> matches any characters. <code>*.jpg</code> means "every name ending in .jpg".</p><p>The shell swaps the pattern for the matching names before the command runs, so it works with any command.</p>', example: 'ls Pictures/*.jpg\nPictures/cat.jpg  Pictures/mountain.jpg' },
             { type: 'quiz', q: 'Which names does <code>*.txt</code> match?', choices: ['notes.txt and todo.txt', 'Only a file literally called *.txt', 'txt.md', 'Every file'], answer: 0 },
-            { type: 'task', goal: 'Copy every <code>.txt</code> file in your home directory into <code>Documents</code> with one command.', check: and(exists(HOME + '/Documents/notes.txt'), exists(HOME + '/Documents/todo.txt')), hint: 'cp *.txt Documents', answer: 'cp *.txt Documents', recall: { q: "Your current directory has some <code>.jpg</code> files and a <code>Pictures</code> directory. Copy every <code>.jpg</code> file into <code>Pictures</code> in one command.", answers: ["cp *.jpg Pictures", "cp *.jpg Pictures/"] } },
+            { type: 'task', goal: 'Copy every <code>.txt</code> file in your home directory into <code>Documents</code> with one command.', check: and(exists(HOME + '/Documents/notes.txt'), exists(HOME + '/Documents/todo.txt')), hint: 'cp *.txt Documents', answer: 'cp *.txt Documents', recall: { q: "Your current directory has some <code>.jpg</code> files and a <code>Pictures</code> directory. Copy every <code>.jpg</code> file into <code>Pictures</code> in one command.", answers: ["cp *.jpg Pictures", "cp *.jpg Pictures/"], setup: { 'cat.jpg': '(image)\n', 'dog.jpg': '(image)\n' } } },
             { type: 'learn', title: 'Copying directories', body: '<p>To copy a directory and everything in it, add <code>-r</code> (recursive).</p>' },
-            { type: 'task', goal: 'Copy the <code>projects</code> directory to <code>projects-copy</code>.', check: isDir(HOME + '/projects-copy/website'), hint: 'cp -r projects projects-copy', answer: 'cp -r projects projects-copy', recall: { q: "Your current directory contains a directory called <code>photos</code>. Copy it, and everything in it, to <code>backup</code>.", answers: ["cp -r photos backup", "cp -R photos backup"] } },
+            { type: 'task', goal: 'Copy the <code>projects</code> directory to <code>projects-copy</code>.', check: isDir(HOME + '/projects-copy/website'), hint: 'cp -r projects projects-copy', answer: 'cp -r projects projects-copy', recall: { q: "Your current directory contains a directory called <code>photos</code>. Copy it, and everything in it, to <code>backup</code>.", answers: ["cp -r photos backup", "cp -R photos backup"], setup: { photos: { 'a.jpg': '(image)\n', 'b.jpg': '(image)\n' } } } },
           ],
         },
         {
@@ -3266,12 +3291,12 @@ Change the permissions of each FILE.
           world: () => world({ 'junk.txt': 'nothing useful\n', 'temp.txt': 'scratch\n', 'trash.log': 'old log\n', 'old-stuff': { 'a.txt': 'old\n', 'b.txt': 'older\n' }, 'old-toys': { 'yo-yo.txt': 'up and down\n' }, 'old-bills': { 'march.txt': '$40\n', 'april.txt': '$42\n' }, 'empty-box': {}, 'empty-drawer': {}, 'empty-jar': {} }),
           steps: [
             { type: 'learn', title: 'rm: remove', body: '<p><code>rm</code> removes files.</p><p class="warn">There is no trash can to restore it from. Once a file is removed, it is gone. Read the command again before you press Enter.</p>' },
-            { type: 'task', goal: 'Delete <code>junk.txt</code>.', check: gone(HOME + '/junk.txt'), hint: 'rm junk.txt', answer: 'rm junk.txt', recall: { q: "<code>temp.txt</code> is in your current directory. Delete it.", answers: ["rm temp.txt"] } },
+            { type: 'task', goal: 'Delete <code>junk.txt</code>.', check: gone(HOME + '/junk.txt'), hint: 'rm junk.txt', answer: 'rm junk.txt', recall: { q: "<code>temp.txt</code> is in your current directory. Delete it.", answers: ["rm temp.txt"], setup: { 'temp.txt': 'scratch\n' } } },
             { type: 'learn', title: 'rmdir: remove an empty directory', body: '<p><code>rmdir</code> removes a directory, but only if it is empty. That makes it a safe choice.</p>' },
-            { type: 'task', goal: 'Remove the empty directory <code>empty-box</code>.', check: gone(HOME + '/empty-box'), hint: 'rmdir empty-box', answer: 'rmdir empty-box', recall: { q: "Your current directory contains an <b>empty</b> directory called <code>drafts</code>. Remove it the safe way.", answers: ["rmdir drafts"] } },
+            { type: 'task', goal: 'Remove the empty directory <code>empty-box</code>.', check: gone(HOME + '/empty-box'), hint: 'rmdir empty-box', answer: 'rmdir empty-box', recall: { q: "Your current directory contains an <b>empty</b> directory called <code>drafts</code>. Remove it the safe way.", answers: ["rmdir drafts"], setup: { drafts: {} } } },
             { type: 'task', goal: 'Now try <code>rmdir old-stuff</code>. It has files in it, so expect an error. That is fine!', check: ranAny('rmdir', argEnds('old-stuff')), hint: 'rmdir old-stuff', answer: 'rmdir old-stuff' },
             { type: 'learn', title: 'rm -r', body: '<p><code>rm -r</code> removes a directory <b>and everything inside it</b>. Powerful, so double-check the name.</p>' },
-            { type: 'task', goal: 'Remove <code>old-stuff</code> and its contents.', check: gone(HOME + '/old-stuff'), hint: 'rm -r old-stuff', answer: 'rm -r old-stuff', recall: { q: "Your current directory contains a directory called <code>old</code>. Delete it and everything inside it.", answers: ["rm -r old", "rm -rf old", "rm -fr old", "rm -R old"] } },
+            { type: 'task', goal: 'Remove <code>old-stuff</code> and its contents.', check: gone(HOME + '/old-stuff'), hint: 'rm -r old-stuff', answer: 'rm -r old-stuff', recall: { q: "Your current directory contains a directory called <code>old</code>. Delete it and everything inside it.", answers: ["rm -r old", "rm -rf old", "rm -fr old", "rm -R old"], setup: { old: { 'a.txt': 'old\n', 'b.txt': 'older\n' } } } },
             { type: 'quiz', q: 'Which command deletes the directory <code>photos</code> and everything in it?', choices: ['rm -r photos', 'rmdir photos', 'rm photos', 'del photos'], answer: 0 },
             { type: 'learn', title: 'A word of warning', body: '<p>You may see jokes online telling people to run <code>sudo rm -rf /</code>. It tries to delete the entire system.</p><p>Never run a command you do not understand, especially one from a stranger.</p>' },
           ],
@@ -3307,7 +3332,7 @@ Change the permissions of each FILE.
             { type: 'task', goal: 'List everything in your home directory, hidden files too, using the <b>long</b> spelling of <code>-a</code>.', check: ran('ls', (a) => a.includes('--all')), hint: 'Two dashes, then the word all.', answer: 'ls --all', recall: { q: 'List everything in the current directory, hidden files too, using the <b>long</b> option name.', answers: ['ls --all'] } },
             { type: 'learn', title: 'Where options go', body: '<p>Put options right after the command, before the arguments: <code>ls -l Documents</code>.</p><p>Many Linux commands also accept them later (<code>ls Documents -l</code>), but options-first always works, so that is the habit to build.</p>' },
             { type: 'quiz', q: 'Which is the usual way to write it?', choices: ['ls -l Documents', '-l ls Documents', 'ls Documents- l', 'ls -Documents l'], answer: 0 },
-            { type: 'learn', title: '--help', body: '<p>Nobody remembers every option. Almost every command lists its own options when you add <code>--help</code>.</p>', example: 'rm --help\nUsage: rm [OPTION]... FILE...\n  -f, --force        ignore files that don\'t exist, never ask\n  -r, --recursive    remove directories and their contents\n  ...' },
+            { type: 'learn', title: '--help', body: '<p>Nobody remembers every option. Almost every command lists its own options when you add <code>--help</code>.</p><p class="warn"><code>-h</code> is not short for <code>--help</code>. Most commands have no <code>-h</code>, and on some it means something else: <code>ls -h</code> shows human-readable sizes.</p>', example: 'rm --help\nUsage: rm [OPTION]... FILE...\n  -f, --force        ignore files that don\'t exist, never ask\n  -r, --recursive    remove directories and their contents\n  ...' },
             { type: 'task', goal: 'Ask <code>rm</code> which options it has.', check: ran('rm', (a) => a.includes('--help')), hint: 'rm, a space, then --help', answer: 'rm --help' },
             { type: 'quiz', q: 'According to <code>rm --help</code>, what does <code>-f</code> do?', choices: ['Ignores files that do not exist and never asks', 'Finds files', 'Formats the disk', 'Shows file sizes'], answer: 0 },
           ],
@@ -3329,11 +3354,11 @@ Change the permissions of each FILE.
         {
           id: 'ufl3', title: 'Everyday options', world: () => world(),
           steps: [
-            { type: 'learn', title: 'Options worth knowing', body: '<p>Two letters show up again and again: <code>-r</code> usually means <b>recursive</b> (go into directories and everything inside them), and <code>-v</code> means <b>verbose</b> (tell me what you did).</p>', example: 'ls     -l long listing   -a all, hidden too\n       -h human sizes (with -l)\n       -t newest first   -r reverse the order\ncp     -r directories    -v say what was copied\nmv     -v say what was moved\nrm     -r directories    -f no errors, no questions\n       -v say what was removed\nmkdir  -p parents too    -v say what was made\nwc     -l lines   -w words   -c bytes\nhead   -n NUM how many lines (tail too)' },
+            { type: 'learn', title: 'Options worth knowing', body: '<p>Two letters show up again and again: <code>-r</code> usually means <b>recursive</b> (go into directories and everything inside them), and <code>-v</code> means <b>verbose</b> (tell me what you did).</p><p>Not every command has every option. <code>rmdir</code> has no <code>-r</code>: it only ever removes <b>empty</b> directories. To delete a directory with things in it, use <code>rm -r</code>.</p>', example: 'ls     -l long listing   -a all, hidden too\n       -h human sizes (with -l)\n       -t newest first   -r reverse the order\ncp     -r directories    -v say what was copied\nmv     -v say what was moved\nrm     -r directories    -f no errors, no questions\n       -v say what was removed\nmkdir  -p parents too    -v say what was made\nwc     -l lines   -w words   -c bytes\nhead   -n NUM how many lines (tail too)' },
             { type: 'task', goal: 'Show the files in <code>/var/log</code> as a long listing with human-friendly sizes.', check: ran('ls', (a) => hasFlag('l')(a) && hasFlag('h')(a) && argEnds('/var/log')(a)), hint: 'Combine -l and -h.', answer: 'ls -lh /var/log' },
             { type: 'task', goal: 'Make <code>trip/day1/photos</code> in one command, and have mkdir report each directory it creates.', check: and(isDir(HOME + '/trip/day1/photos'), ran('mkdir', (a) => hasFlag('p')(a) && hasFlag('v')(a))), hint: '-p for parents, -v for verbose.', answer: 'mkdir -pv trip/day1/photos', recall: { q: 'Make <code>a/b/c</code> in one command, and have mkdir report each directory it creates.', answers: ['mkdir -pv a/b/c'] } },
             { type: 'task', goal: 'Copy the <code>Documents</code> directory to <code>docs-backup</code>, and make cp tell you what it copied.', check: and(isDir(HOME + '/docs-backup/recipes'), ran('cp', (a) => (hasFlag('r')(a) || hasFlag('R')(a)) && hasFlag('v')(a))), hint: '-r to copy a directory, -v to report.', answer: 'cp -rv Documents docs-backup' },
-            { type: 'task', goal: 'Delete <code>docs-backup</code> and everything in it, and have rm list what it removes.', check: and(gone(HOME + '/docs-backup'), ran('rm', (a) => (hasFlag('r')(a) || hasFlag('R')(a)) && hasFlag('v')(a))), hint: '-r for the directory, -v to report.', answer: 'rm -rv docs-backup', recall: { q: 'Your current directory has a directory called <code>old</code>. Delete it and everything in it, and have rm list each thing it removes.', answers: ['rm -rv old'] } },
+            { type: 'task', goal: 'Delete <code>docs-backup</code> and everything in it, and have rm list what it removes.', check: and(gone(HOME + '/docs-backup'), ran('rm', (a) => (hasFlag('r')(a) || hasFlag('R')(a)) && hasFlag('v')(a))), hint: '-r for the directory, -v to report.', answer: 'rm -rv docs-backup', recall: { q: 'Your current directory has a directory called <code>old</code>. Delete it and everything in it, and have rm list each thing it removes.', answers: ['rm -rv old'], setup: { old: { 'a.txt': 'old\n', 'b.txt': 'older\n' } } } },
             { type: 'quiz', q: 'What does <code>-v</code> usually mean?', choices: ['Verbose: report what is happening', 'Version', 'Very fast', 'Visible files only'], answer: 0 },
             { type: 'quiz', q: 'What does <code>-r</code> usually mean for <code>cp</code> and <code>rm</code>?', choices: ['Recursive: include directories and everything in them', 'Reverse', 'Read-only', 'Remove'], answer: 0 },
             { type: 'fill', q: 'Type the command that counts only the <b>words</b> in <code>notes.txt</code>.', answers: ['wc -w notes.txt', 'wc --words notes.txt'], hint: 'wc with the option for words.' },
@@ -3384,7 +3409,7 @@ Change the permissions of each FILE.
             { type: 'learn', title: 'sort', body: '<p><code>sort</code> puts lines in alphabetical order. <code>sort -r</code> reverses it, and <code>sort -n</code> sorts numbers properly.</p>' },
             { type: 'task', goal: 'Show <code>todo.txt</code> in alphabetical order.', check: ran('sort'), hint: 'sort todo.txt', answer: 'sort todo.txt' },
             { type: 'learn', title: 'uniq', body: '<p><code>uniq</code> removes repeated lines, but only when they are next to each other. That is why you usually <code>sort</code> first.</p><p><code>uniq -c</code> also counts how many times each line appeared. Remember: an option belongs to the command right before it, so in <code>sort fruit.txt | uniq -c</code> the <code>-c</code> is for <code>uniq</code>.</p>', example: 'sort fruit.txt | uniq -c\n      3 apple\n      2 banana\n      1 cherry' },
-            { type: 'task', goal: 'Count how many times each fruit appears in <code>fruit.txt</code>. Two steps joined by a pipe: <code>sort</code> the file (no options needed), then send it into <code>uniq -c</code>.', check: and(piped('sort', 'uniq'), counted({ apple: 3, banana: 2, cherry: 1 })), hint: 'sort fruit.txt, then a pipe, then uniq -c', answer: 'sort fruit.txt | uniq -c', recall: { q: "<code>names.txt</code> is in your current directory. Count how many times each line appears in it: sort it, then pipe it into uniq.", answers: ["sort names.txt | uniq -c", "cat names.txt | sort | uniq -c"] } },
+            { type: 'task', goal: 'Count how many times each fruit appears in <code>fruit.txt</code>. Two steps joined by a pipe: <code>sort</code> the file (no options needed), then send it into <code>uniq -c</code>.', check: and(piped('sort', 'uniq'), counted({ apple: 3, banana: 2, cherry: 1 })), hint: 'sort fruit.txt, then a pipe, then uniq -c', answer: 'sort fruit.txt | uniq -c', recall: { q: "<code>names.txt</code> is in your current directory. Count how many times each line appears in it: sort it, then pipe it into uniq.", answers: ["sort names.txt | uniq -c", "cat names.txt | sort | uniq -c"], setup: { 'names.txt': 'ed\nal\ned\njo\n' } } },
             { type: 'quiz', q: 'In <code>grep error /var/log/syslog | wc -l</code>, what does <code>wc -l</code> count?', choices: ['The lines grep found', 'All lines in the syslog', 'How many times the letter e appears', 'The number of files'], answer: 0 },
             { type: 'task', goal: 'Use a pipe to count how many syslog lines contain <code>hourly</code>.', check: and(piped('grep', 'wc'), (c) => c.cmds.some((x) => x.name === 'grep' && x.args.includes('hourly'))), hint: 'grep hourly /var/log/syslog | wc -l', answer: 'grep hourly /var/log/syslog | wc -l' },
             { type: 'learn', title: 'Longer chains', body: '<p>You can join as many commands as you like. Each one works on what the one before it produced. Adding <code>sort -n</code> at the end puts the counts in order, so the most common line comes last.</p>', example: 'sort fruit.txt | uniq -c | sort -n\n      1 cherry\n      2 banana\n      3 apple', explainParts: [['sort', 'puts equal lines next to each other'], ['uniq -c', 'counts each group'], ['sort -n', 'orders by the count, smallest first']] },
@@ -3446,13 +3471,13 @@ Change the permissions of each FILE.
           steps: [
             { type: 'learn', title: 'Scripts', body: '<p>A <b>script</b> is a text file full of commands that run one after another. Script names often end in <code>.sh</code>.</p>' },
             { type: 'task', goal: 'Read the script <code>hello.sh</code> to see what it does.', check: ran('cat', argEnds('hello.sh')), hint: 'cat hello.sh', answer: 'cat hello.sh' },
-            { type: 'task', goal: 'Run it with <code>./hello.sh</code>. The <code>./</code> means "the file right here". Expect an error!', check: ranAny('./hello.sh'), hint: 'Dot, slash, then the file name.', answer: './hello.sh', recall: { q: "<code>backup.sh</code> is an executable script in your current directory. Run it.", answers: ["./backup.sh"] } },
+            { type: 'task', goal: 'Run it with <code>./hello.sh</code>. The <code>./</code> means "the file right here". Expect an error!', check: ranAny('./hello.sh'), hint: 'Dot, slash, then the file name.', answer: './hello.sh', recall: { q: "<code>backup.sh</code> is an executable script in your current directory. Run it.", answers: ["./backup.sh"], setup: { 'backup.sh': { __file: '#!/bin/bash\necho "backup done"\n', mode: 'rwxr-xr-x' } } } },
             { type: 'learn', title: 'chmod +x', body: '<p>"Permission denied" means the file is not marked as executable. <code>chmod</code> changes permissions, and <code>chmod +x</code> adds the execute permission.</p>' },
-            { type: 'task', goal: 'Make <code>hello.sh</code> executable.', check: (c) => { const n = node(c, HOME + '/hello.sh'); return !!n && n.mode[2] === 'x'; }, hint: 'chmod +x hello.sh', answer: 'chmod +x hello.sh', recall: { q: "<code>run.sh</code> is in your current directory. Make it executable.", answers: ["chmod +x run.sh", "chmod u+x run.sh", "chmod a+x run.sh", "chmod 755 run.sh", "chmod 744 run.sh", "chmod 700 run.sh"] } },
+            { type: 'task', goal: 'Make <code>hello.sh</code> executable.', check: (c) => { const n = node(c, HOME + '/hello.sh'); return !!n && n.mode[2] === 'x'; }, hint: 'chmod +x hello.sh', answer: 'chmod +x hello.sh', recall: { q: "<code>run.sh</code> is in your current directory. Make it executable.", answers: ["chmod +x run.sh", "chmod u+x run.sh", "chmod a+x run.sh", "chmod 755 run.sh", "chmod 744 run.sh", "chmod 700 run.sh"], setup: { 'run.sh': '#!/bin/bash\necho running\n' } } },
             { type: 'task', goal: 'Now run it again.', check: (c) => c.code === 0 && ranAny('./hello.sh')(c), hint: './hello.sh', answer: './hello.sh' },
             { type: 'learn', title: 'Permissions as numbers', body: '<p>You will often see permissions written as three digits, one for each group. Add up: <b>r = 4</b>, <b>w = 2</b>, <b>x = 1</b>.</p>', example: '7 = 4+2+1 = rwx\n6 = 4+2   = rw-\n5 = 4+1   = r-x\n4 = 4     = r--\n0         = ---\n\nchmod 755 file  →  rwxr-xr-x' },
             { type: 'quiz', q: 'What permissions does <code>chmod 600 diary.txt</code> give?', choices: ['rw-------', 'rwxrwxrwx', 'r--------', 'rw-rw-rw-'], answer: 0, explain: '6 = rw- for the owner, 0 = --- for the group and everyone else.' },
-            { type: 'task', goal: 'Make <code>diary.txt</code> private: only you can read and write it.', check: (c) => { const n = node(c, HOME + '/diary.txt'); return !!n && n.mode === 'rw-------'; }, hint: 'chmod 600 diary.txt', answer: 'chmod 600 diary.txt', recall: { q: "<code>secrets.txt</code> is in your current directory. Use numbers to set it so only you can read and write it.", answers: ["chmod 600 secrets.txt"] } },
+            { type: 'task', goal: 'Make <code>diary.txt</code> private: only you can read and write it.', check: (c) => { const n = node(c, HOME + '/diary.txt'); return !!n && n.mode === 'rw-------'; }, hint: 'chmod 600 diary.txt', answer: 'chmod 600 diary.txt', recall: { q: "<code>secrets.txt</code> is in your current directory. Use numbers to set it so only you can read and write it.", answers: ["chmod 600 secrets.txt"], setup: { 'secrets.txt': 'shh\n' } } },
           ],
         },
         {
@@ -3492,7 +3517,7 @@ Change the permissions of each FILE.
      build on each other (a file created in one step and used in the next) change together,
      because the whole lesson uses one version number. */
   const Q = (q, choices, answer, explain) => ({ q, choices, answer: answer || 0, explain });
-  const F = (q, answers, hint) => ({ q, answers, hint });
+  const F = (q, answers, hint, setup) => ({ q, answers, hint, setup });
   const T = (goal, check, answer, hint) => ({ goal, check, answer, hint });
   const H = (p) => HOME + '/' + p;
   const ALTS = {
@@ -3886,6 +3911,7 @@ Change the permissions of each FILE.
     const cleanOut = (o) => o.trim().toLowerCase().replace(/[.!?]+$/, '');
     const tree = (sh) => JSON.stringify(sh.fs.root, (k, v) => (k === 'mtime' ? undefined : v));
     let got;
+    if (step.setup) { const base = worldFn; worldFn = () => { const w = base(); merge(w.home.learner, JSON.parse(JSON.stringify(step.setup))); return w; }; }
     try { got = tryIt(input); } catch (e) { return { ok: false }; }
     const firstWord = (x) => x.trim().split(/\s+/)[0];
     try {
@@ -3897,9 +3923,32 @@ Change the permissions of each FILE.
     } catch (e) { return { ok: false, got }; }
   }
 
+  // Is a wrong typed answer just a spelling slip of an accepted one? Every word must match
+  // except names (not options) that are one or two typos away. Returns the word they meant.
+  function nearMiss(answers, input) {
+    const { typoDistance, COMMANDS } = global.ShellPathOS;
+    const toks = (x) => x.trim().replace(/["']/g, '').split(/\s+/);
+    const got = toks(input);
+    for (const a of answers) {
+      const want = toks(a);
+      if (want.length !== got.length) continue;
+      const diffs = [];
+      for (let k = 0; k < want.length; k++) if (want[k] !== got[k]) diffs.push(k);
+      if (!diffs.length || diffs.length > 2) continue;
+      const slips = diffs.every((k) => {
+        const w = want[k], g = got[k];
+        if (w.startsWith('-') || g.startsWith('-') || w.length < 3) return false;
+        if (k === 0 && COMMANDS.includes(g)) return false; // a different real command is not a typo
+        return typoDistance(w.toLowerCase(), g.toLowerCase()) <= (w.length >= 8 ? 2 : 1);
+      });
+      if (slips) return { typed: got[diffs[0]], meant: want[diffs[0]] };
+    }
+    return null;
+  }
+
   UNITS.forEach((u) => { u.part = u.part || 1; });
   global.ShellPathCourse = {
-    UNITS, HOME, VERSIONS, stepVersion, lessonVersion, unusedAlts, attachAlts, gradeFill,
+    UNITS, HOME, VERSIONS, stepVersion, lessonVersion, unusedAlts, attachAlts, gradeFill, nearMiss,
     helpers: { world, merge, ran, ranAny, argEnds, hasFlag, cwdIs, node, exists, gone, isDir, fileHas, outHas, piped, and, countIs, dirCount, ACCESS, ACCESS_404, TOP_IP, Q, F, T },
   };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -3983,7 +4032,7 @@ Change the permissions of each FILE.
             T('Run it.', (c) => ranScript('hello.sh')(c) && c.out.trim() !== '', './hello.sh', 'Dot, slash, then the file name.'),
             { type: 'learn', title: 'Another way to run it', body: '<p><code>bash hello.sh</code> runs a script even if it is not executable, because you are asking bash to read it directly.</p><p><code>./hello.sh</code> needs the <code>x</code> permission, and uses the <code>#!</code> line to pick the program.</p>' },
             { type: 'quiz', q: 'What does the <code>#!/bin/bash</code> line do?', choices: ['Tells Linux which program should run the script', 'Nothing, it is just a comment', 'Makes the file executable', 'Prints a title'], answer: 0 },
-            { type: 'fill', q: 'Type the command that runs <code>backup.sh</code> in this directory <b>without</b> making it executable first.', answers: ['bash backup.sh', 'sh backup.sh', 'bash ./backup.sh'], hint: 'Ask bash to read the file.' },
+            { type: 'fill', q: 'Type the command that runs <code>backup.sh</code> in this directory <b>without</b> making it executable first.', answers: ['bash backup.sh', 'sh backup.sh', 'bash ./backup.sh'], hint: 'Ask bash to read the file.', setup: { 'backup.sh': '#!/bin/bash\necho "backup done"\n' } },
           ],
         },
         {
@@ -3993,7 +4042,7 @@ Change the permissions of each FILE.
           goals: [
             { text: 'Create <code>morning.sh</code> starting with <code>#!/bin/bash</code>', check: shebang('morning.sh') },
             { text: 'It prints a greeting containing the word <b>morning</b>', check: behaves('morning.sh', ['', [], (r) => /morning/i.test(r.out)]) },
-            { text: 'It prints today\'s date (use <code>date</code>)', check: scriptHas('morning.sh', /\bdate\b/) },
+            { text: 'It prints today\'s date (run the <code>date</code> command)', check: and(scriptHas('morning.sh', /\bdate\b/), behaves('morning.sh', ['', [], (r) => r.out.includes(String(new Date().getFullYear()))])) },
             { text: 'It lists your <code>Documents</code> directory', check: behaves('morning.sh', ['', [], (r) => r.out.includes('letter.txt')]) },
             { text: 'Make it executable and run it with <code>./morning.sh</code>', check: (c) => c.cmds.some((x) => x.name === './morning.sh') && c.code === 0 },
           ],
@@ -4018,8 +4067,8 @@ Change the permissions of each FILE.
             { type: 'learn', title: 'Double vs single quotes', body: '<p>Inside <b>double quotes</b>, variables are replaced: <code>"Hi $name"</code> becomes <code>Hi Ed</code>.</p><p>Inside <b>single quotes</b>, nothing changes: <code>\'Hi $name\'</code> stays exactly <code>Hi $name</code>.</p><p>Quotes also keep spaces together, so a value can have more than one word.</p>' },
             { type: 'quiz', q: 'After <code>name=Ed</code>, what does <code>echo \'Hi $name\'</code> print?', choices: ['Hi $name', 'Hi Ed', 'Hi', 'An error'], answer: 0 },
             T('Make a variable called <code>greeting</code> holding the two words <b>good night</b>.', varIs('greeting', 'good night'), 'greeting="good night"', 'Two words need quotes around them.'),
-            { type: 'learn', title: 'Saving a command\'s output', body: '<p><code>$( )</code> runs a command and gives you its output, so you can store it:</p>', example: 'today=$(date +%A)\nfiles=$(ls | wc -l)\necho "It is $today and I have $files files"' },
-            T('Store the number of lines in <code>todo.txt</code> in a variable called <code>count</code>, using <code>$( )</code>.', (c) => c.sh.getVar('count').trim() === '5', 'count=$(wc -l < todo.txt)', 'wc -l < todo.txt prints just the number, without the file name.'),
+            { type: 'learn', title: 'Saving a command\'s output', body: '<p><code>$( )</code> runs a command and gives you its output, so you can store it.</p><p>One catch: <code>wc -l todo.txt</code> prints the number <i>and</i> the file name (<code>5 todo.txt</code>). To get just the number, give wc the file as its <b>input</b> instead, either with a pipe (<code>cat todo.txt | wc -l</code>) or with <code>&lt;</code>, which feeds a file into a command. It is the opposite of <code>&gt;</code>.</p>', example: 'today=$(date +%A)\nwc -l todo.txt\n5 todo.txt\nwc -l < todo.txt\n5\nlines=$(wc -l < todo.txt)' },
+            T('Store the number of lines in <code>todo.txt</code> in a variable called <code>count</code>, using <code>$( )</code>.', (c) => c.sh.getVar('count').trim() === '5', 'count=$(wc -l < todo.txt)', 'Put the command inside $( ). wc -l < todo.txt (or cat todo.txt | wc -l) prints just the number.'),
             T('Print <b>todo.txt has 5 lines</b> using your variable.', (c) => ran('echo')(c) && /todo\.txt has 5 lines/.test(c.out) && /\$\{?count/.test(c.line), 'echo "todo.txt has $count lines"', 'Use $count inside double quotes.'),
           ],
         },
@@ -4285,8 +4334,8 @@ Change the permissions of each FILE.
       Q('Which line is a <b>comment</b> in a bash script?', ['# check the disk', '#!/bin/bash', 'echo "#1"', '// check the disk'], 0, '#! on the first line is special. Other lines starting with # are comments.'),
     ],
     'u7l2#6': [
-      F('Type the command that makes <code>tidy.sh</code> executable.', ['chmod +x tidy.sh', 'chmod u+x tidy.sh', 'chmod 755 tidy.sh', 'chmod a+x tidy.sh', 'chmod 744 tidy.sh', 'chmod 700 tidy.sh'], 'chmod with +x'),
-      F('Type the command that runs the executable script <code>tidy.sh</code> in this directory.', ['./tidy.sh', 'bash tidy.sh'], 'Dot, slash, then the file name.'),
+      F('Type the command that makes <code>tidy.sh</code> executable.', ['chmod +x tidy.sh', 'chmod u+x tidy.sh', 'chmod 755 tidy.sh', 'chmod a+x tidy.sh', 'chmod 744 tidy.sh', 'chmod 700 tidy.sh'], 'chmod with +x', { 'tidy.sh': '#!/bin/bash\necho tidy\n' }),
+      F('Type the command that runs the executable script <code>tidy.sh</code> in this directory.', ['./tidy.sh', 'bash tidy.sh'], 'Dot, slash, then the file name.', { 'tidy.sh': { __file: '#!/bin/bash\necho tidy\n', mode: 'rwxr-xr-x' } }),
     ],
     'u8l1#3': [
       Q('Which line correctly sets <code>count</code> to 10?', ['count=10', 'count = 10', '$count=10', 'set count 10'], 0),
@@ -4371,7 +4420,8 @@ Change the permissions of each FILE.
 (function () {
   'use strict';
   const { Shell, stripMarks, COMMANDS, KEYWORDS } = window.ShellPathOS;
-  const { UNITS, HOME, VERSIONS, stepVersion, lessonVersion, gradeFill } = window.ShellPathCourse;
+  const { UNITS, HOME, VERSIONS, stepVersion, lessonVersion, gradeFill, nearMiss } = window.ShellPathCourse;
+  const { typoDistance } = window.ShellPathOS;
 
   const STORE = 'shellpath-progress-v1';
   const MAX_HEARTS = 5;
@@ -4461,8 +4511,9 @@ Change the permissions of each FILE.
     if (f.lesson.challenge) return;
     f.lesson.steps.forEach((s, si) => {
       s._id = f.lesson.id + '#' + si;
+      if (s.noReview) return; // only makes sense right after its lesson's own steps
       if (s.type === 'quiz' || s.type === 'fill') REVIEW.push({ id: s._id, fi, step: s });
-      else if (s.type === 'task' && s.recall) REVIEW.push({ id: s._id, fi, step: { type: 'fill', q: s.recall.q, answers: s.recall.answers, hint: s.recall.hint } });
+      else if (s.type === 'task' && s.recall) REVIEW.push({ id: s._id, fi, step: { type: 'fill', q: s.recall.q, answers: s.recall.answers, hint: s.recall.hint, setup: s.recall.setup } });
     });
   });
   const missed = (id) => (S.missed && S.missed[id]) || 0;
@@ -4668,11 +4719,9 @@ Change the permissions of each FILE.
     inp.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); const v = inp.value; inp.value = ''; homeCommand(v.trim() || 'start'); }
     });
-    if (!renderHome.scrolled) {
-      renderHome.scrolled = true;
-      const c = app.querySelector('.row.current');
-      if (c && doneCount() > 0) c.scrollIntoView({ block: 'center' });
-    }
+    // Bring "you are here" into view (a brand-new player sees the welcome screen first).
+    const c = app.querySelector('.row.current');
+    if (c && doneCount() > 0) c.scrollIntoView({ block: 'center' });
   }
 
   function homeSay(html, cmd) {
@@ -4762,6 +4811,8 @@ Change the permissions of each FILE.
     }
     print(html) { const d = document.createElement('div'); d.innerHTML = html; this.out.appendChild(d); return d; }
     scroll() { this.body.scrollTop = this.body.scrollHeight; }
+    // Keep the line being typed on visible on the page, not just inside the terminal box.
+    reveal() { const line = this.el.querySelector('.term-line'); if (line && line.scrollIntoView && this.el.isConnected) line.scrollIntoView({ block: 'nearest' }); }
     exec(line) {
       if (this.mode === 'input') { this.pending.inputs.push(line); this.runPending(); return; }
       this.print((this.mode === 'cont' ? '&gt; ' : this.promptHTML()) + esc(line));
@@ -4778,8 +4829,8 @@ Change the permissions of each FILE.
       this.mode = 'cmd';
       if (r.clear) { this.out.innerHTML = ''; p.start = 0; }
       for (const c of r.chunks) this.print(c.k === 'err' ? `<span class="t-err">${esc(stripMarks(c.t))}</span>` : termHTML(c.t));
-      if (r.needInput) { this.mode = 'input'; this.readPrompt = r.prompt || ''; this.update(); this.scroll(); return; }
-      this.update(); this.scroll();
+      if (r.needInput) { this.mode = 'input'; this.readPrompt = r.prompt || ''; this.update(); this.scroll(); this.reveal(); return; }
+      this.update(); this.scroll(); this.reveal();
       if (r.editor) { this.openEditor(r.editor, p.line, r.cmds); return; }
       const out = r.chunks.filter((c) => c.k === 'out').map((c) => stripMarks(c.t)).join('\n');
       if (p.line.trim()) this.onRun({ line: p.line, cmds: r.cmds, code: r.code, out, sh: this.sh });
@@ -4911,7 +4962,7 @@ Change the permissions of each FILE.
   // Review questions go in as a warm-up at the start and then between topics (just before a
   // "new idea" step), so they never split a lesson's explanation from its exercise.
   function mixInReview(steps, fi) {
-    const pool = REVIEW.filter((r) => r.fi < fi);
+    const pool = REVIEW.filter((r) => r.fi < fi && S.done[FLAT[r.fi].lesson.id]);
     const want = steps.length >= 9 ? 3 : steps.length >= 6 ? 2 : 1;
     const picks = pickReview(pool, want, fi);
     if (!picks.length) return steps;
@@ -4970,7 +5021,7 @@ Change the permissions of each FILE.
 
   function renderStep() {
     const step = L.queue[L.pos];
-    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null;
+    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null; L.typo = null; L.nudge = null; L.slips = 0;
     const title = L.practice ? '~/practice/review.sh' : `~/course/${unitDir(L.unit)}/${fileName(L.lesson)}`;
     app.innerHTML = `<div class="lesson" style="--u:var(--${L.unit.color})">
       <div class="lesson-top"><div class="wrap lesson-top-in">
@@ -5116,6 +5167,16 @@ Change the permissions of each FILE.
         autoFocus(inp);
         return;
       }
+      let quick;
+      try { quick = gradeFill(s, inp.value, s.from ? s.from.lesson.world : L.lesson && L.lesson.world); } catch (e) { quick = { ok: false }; }
+      const slip = !quick.ok && nearMiss(s.answers, inp.value);
+      if (slip && L.slips < 2) {
+        // Just a spelling slip: let them fix it, no heart lost.
+        L.slips++;
+        document.getElementById('fill-note').innerHTML = `<div class="hint"><span class="lbl">almost:</span> check the spelling of <code>${esc(slip.typed)}</code> and try again. (no penalty)</div>`;
+        autoFocus(inp);
+        return;
+      }
       L.answered++; inp.disabled = true; L.state = 'checked';
       const worldFn = s.from ? s.from.lesson.world : L.lesson && L.lesson.world;
       let graded;
@@ -5162,15 +5223,34 @@ Change the permissions of each FILE.
     const lvl = L.hintLevel;
     const NUDGE = {
       error: 'errors are normal. read the red text, it usually says what went wrong.',
-      close: 'close! that ran, but did not finish the job. check the spelling, and use <code>ls</code> to see what changed.',
+      close: 'close! that ran, but did not finish the job. compare it with the task and check the spelling.',
+      dollar: 'to <b>read</b> a variable, put a <code>$</code> in front of its name, like <code>$color</code>. without the <code>$</code>, it is just a word.',
     };
-    area.innerHTML = (L.nudge ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]} made a typo that changed a file? fix it with another command, or reset the files and try again.</div>` : '') +
+    const fileTip = L.nudgeChanged ? ' made a typo that changed a file? fix it with another command, or reset the files and try again.' : '';
+    const typoTip = L.typo ? `<div class="hint"><span class="lbl">typo?</span> there is no <code>${esc(L.typo.typed)}</code> here. did you mean <code>${esc(L.typo.meant)}</code>? check the spelling and try again.</div>` : '';
+    area.innerHTML = typoTip + (L.nudge && !L.typo ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]}${L.nudge === 'dollar' ? '' : fileTip}</div>` : '') +
       (lvl >= 1 ? `<div class="hint"><span class="lbl">hint:</span> ${esc(s.hint)}</div>` : '') +
       (lvl >= 2 ? `<div class="hint"><span class="lbl">type:</span> <code>${esc(s.answer)}</code>${s.script ? `<br><span class="lbl">then write this, save with ^O and exit with ^X:</span><pre class="example">${esc(s.script)}</pre>` : ''}</div>` : '') +
       `<div class="hint-row">${lvl < 2 ? `<button class="linkbtn" id="hint-btn">${lvl === 0 ? 'show a hint' : 'show me the answer'}</button>` : ''}${resetBtn}</div>`;
     document.getElementById('reset-files').onclick = resetFiles;
     const hb = document.getElementById('hint-btn');
     if (hb) hb.onclick = () => { L.hintLevel++; if (L.hintLevel === 2) L.usedAnswer = true; drawHintArea(s); L.term.focus(); };
+  }
+
+  // A name in the command that doesn't exist, but is one or two typos away from one that does.
+  function findTypo(ctx) {
+    const sh = ctx.sh;
+    for (const c of ctx.cmds) {
+      for (const a of c.args) {
+        if (a.startsWith('-') || a.length < 3 || sh.fs.get(sh.abs(a))) continue;
+        const [dp, base] = sh.fs.split(sh.abs(a));
+        const dir = sh.fs.get(dp);
+        if (!dir || dir.type !== 'dir' || base.length < 3) continue;
+        const near = Object.keys(dir.children).find((n) => n !== base && typoDistance(n.toLowerCase(), base.toLowerCase()) <= (base.length >= 8 ? 2 : 1));
+        if (near) return { typed: a, meant: a.slice(0, a.length - base.length) + near };
+      }
+    }
+    return null;
   }
 
   function onCommand(ctx) {
@@ -5185,10 +5265,13 @@ Change the permissions of each FILE.
         setBar(praise(), 'ok', '', { label: 'continue', enabled: true, fn: next });
         focusPrimary();
       } else {
-        // A failed command, or the right command with a typo in it (e.g. a misspelled file name).
+        // Explain what probably went wrong: a misspelled name, a missing $, an error, or nearly right.
         const want = (s.answer || '').split(' ')[0];
-        const kind = ctx.code !== 0 ? 'error' : ctx.cmds.some((c) => c.name === want) ? 'close' : null;
-        if (kind && L.nudge !== kind) { L.nudge = kind; drawHintArea(s); }
+        const typo = findTypo(ctx);
+        const dollar = /\$/.test(s.answer || '') && !/\$/.test(ctx.line) && ctx.cmds.some((c) => c.name === want);
+        const kind = dollar ? 'dollar' : ctx.code !== 0 ? 'error' : ctx.cmds.some((c) => c.name === want) ? 'close' : null;
+        L.nudgeChanged = ctx.cmds.some((c) => ['mv', 'cp', 'rm', 'mkdir', 'touch', 'chmod', 'sed'].includes(c.name)) || />/.test(ctx.line);
+        if (kind !== L.nudge || JSON.stringify(typo) !== JSON.stringify(L.typo)) { L.nudge = kind; L.typo = typo; drawHintArea(s); }
       }
     } else if (s.type === 'challenge') checkGoals(ctx);
   }
