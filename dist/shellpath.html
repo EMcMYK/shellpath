@@ -4085,7 +4085,7 @@ Change the permissions of each FILE.
             T('Make a variable called <code>greeting</code> holding the two words <b>good night</b>.', varIs('greeting', 'good night'), 'greeting="good night"', 'Two words need quotes around them.'),
             { type: 'learn', title: 'Saving a command\'s output', body: '<p><code>$( )</code> runs a command and gives you its output, so you can store it.</p><p>One catch: <code>wc -l todo.txt</code> prints the number <i>and</i> the file name (<code>5 todo.txt</code>). To get just the number, give wc the file as its <b>input</b> instead, either with a pipe (<code>cat todo.txt | wc -l</code>) or with <code>&lt;</code>, which feeds a file into a command. It is the opposite of <code>&gt;</code>.</p>', example: 'today=$(date +%A)\nwc -l todo.txt\n5 todo.txt\nwc -l < todo.txt\n5\nlines=$(wc -l < todo.txt)' },
             T('Store the number of lines in <code>todo.txt</code> in a variable called <code>count</code>, using <code>$( )</code>.', (c) => c.sh.getVar('count').trim() === '5', 'count=$(wc -l < todo.txt)', 'Put the command inside $( ). wc -l < todo.txt (or cat todo.txt | wc -l) prints just the number.'),
-            T('Print <b>todo.txt has 5 lines</b> using your variable.', (c) => ran('echo')(c) && /todo\.txt has 5 lines/.test(c.out) && /\$\{?count/.test(c.line), 'echo "todo.txt has $count lines"', 'Use $count inside double quotes.'),
+            T('Print <b>todo.txt has 5 lines</b> using your variable.', (c) => ran('echo')(c) && /todo\.txt has 5 lines/.test(c.out) && /\$\{?count/.test(c.line), 'echo "todo.txt has $count lines"', 'Use $count inside double quotes.', { why: (c) => /\b5\b/.test(c.out) && !/todo\.txt has 5 lines/.test(c.out) ? 'the number is right, but print exactly: todo.txt has 5 lines' : !/\$\{?count/.test(c.line) && /todo\.txt has 5 lines/.test(c.out) ? 'that is the right text, but use your variable: $count' : null }),
           ],
         },
         {
@@ -4190,11 +4190,11 @@ Change the permissions of each FILE.
           id: 'u10l1', title: 'for loops', world: () => world(),
           steps: [
             { type: 'learn', title: 'Repeat for each item', body: '<p>A <code>for</code> loop runs the same commands once for each item in a list. The variable holds the current item.</p>', example: 'for fruit in apple banana cherry; do\n  echo "I like $fruit"\ndone' },
-            T('Use a for loop to print <b>red</b>, <b>green</b> and <b>blue</b>, each on its own line.', and(outLines('red', 'green', 'blue'), (c) => /\bfor\b/.test(c.line)), 'for c in red green blue; do echo $c; done', 'for c in red green blue; do ...; done'),
+            T('Use a for loop to print <b>red</b>, <b>green</b> and <b>blue</b>, each on its own line.', and(outLines('red', 'green', 'blue'), (c) => /\bfor\b/.test(c.line)), 'for c in red green blue; do echo $c; done', 'for c in red green blue; do ...; done', { why: (c) => /red/.test(c.out) && /green/.test(c.out) && /blue/.test(c.out) && lines(c.out).length < 3 ? 'all three colors printed, but they should be on separate lines: put one echo inside the loop, so it runs once per color' : !/\bfor\b/.test(c.line) && /red/.test(c.out) ? 'the colors printed, but this step is about a for loop: for c in red green blue; do ...; done' : null }),
             { type: 'learn', title: 'Ranges', body: '<p><code>{1..5}</code> expands to <code>1 2 3 4 5</code>. Handy for counting.</p>' },
-            T('Count from 1 to 5 using a for loop and <code>{1..5}</code>.', and(outLines('1', '2', '3', '4', '5'), (c) => /\{1\.\.5\}/.test(c.line)), 'for i in {1..5}; do echo $i; done', 'for i in {1..5}; do echo $i; done'),
+            T('Count from 1 to 5 using a for loop and <code>{1..5}</code>.', and(outLines('1', '2', '3', '4', '5'), (c) => /\{1\.\.5\}/.test(c.line)), 'for i in {1..5}; do echo $i; done', 'for i in {1..5}; do echo $i; done', { why: (c) => lines(c.out).join(' ') === '1 2 3 4 5' && !/\{1\.\.5\}/.test(c.line) ? 'it counted to 5, but this step is about {1..5}: for i in {1..5}; do ...; done' : null }),
             { type: 'learn', title: 'Looping over files', body: '<p>Wildcards make loops really useful:</p>', example: 'for f in *.txt; do\n  echo "found $f"\ndone' },
-            T('Use a for loop to print <b>file: NAME</b> for every <code>.txt</code> file in your home directory.', (c) => /\bfor\b/.test(c.line) && /file: notes\.txt/.test(c.out) && /file: todo\.txt/.test(c.out), 'for f in *.txt; do echo "file: $f"; done', 'Loop over *.txt'),
+            T('Use a for loop to print <b>file: NAME</b> for every <code>.txt</code> file in your home directory.', (c) => /\bfor\b/.test(c.line) && /file: notes\.txt/.test(c.out) && /file: todo\.txt/.test(c.out), 'for f in *.txt; do echo "file: $f"; done', 'Loop over *.txt', { why: (c) => /\bfor\b/.test(c.line) && /notes\.txt/.test(c.out) && /todo\.txt/.test(c.out) && !/file: notes\.txt/.test(c.out) ? 'your loop found the right files, but each line should start with file: , like file: notes.txt. put it in the echo: echo "file: $f"' : null }),
             { type: 'quiz', q: 'What does <code>for i in {1..3}; do echo hi; done</code> print?', choices: ['hi, three times', '1 2 3', 'hi, once', 'i i i'], answer: 0, explain: 'The body never uses $i, so it just prints hi each time.' },
           ],
         },
@@ -4202,7 +4202,7 @@ Change the permissions of each FILE.
           id: 'u10l2', title: 'Math and while', world: () => world(),
           steps: [
             { type: 'learn', title: 'Math with $(( ))', body: '<p>Bash does whole-number math inside <code>$(( ))</code>:</p>', example: 'echo $((3 + 4))\n7\nn=10\nn=$((n * 2))\necho $n\n20' },
-            T('Print the result of 6 times 7 using <code>$(( ))</code>.', (c) => /\$\(\(/.test(c.line) && c.out.trim() === '42', 'echo $((6 * 7))', 'echo $((6 * 7))'),
+            T('Print the result of 6 times 7 using <code>$(( ))</code>.', (c) => /\$\(\(/.test(c.line) && c.out.trim() === '42', 'echo $((6 * 7))', 'echo $((6 * 7))', { why: (c) => c.out.trim() === '42' && !/\$\(\(/.test(c.line) ? 'right answer, but this step is about doing the math with $(( )): echo $((6 * 7))' : null }),
             { type: 'learn', title: 'while loops', body: '<p>A <code>while</code> loop keeps going as long as its test succeeds. Remember to change something inside, or it never stops!</p>', example: 'n=1\nwhile [ $n -le 3 ]; do\n  echo $n\n  n=$((n + 1))\ndone' },
             T('Write <code>countdown.sh</code>: count down from 5 to 1 with a <code>while</code> loop, then print <b>Liftoff!</b>', and(scriptHas('countdown.sh', /\bwhile\b/), behaves('countdown.sh', ['', [], (r) => { const l = lines(r.out); return l.length === 6 && l.slice(0, 5).join(' ') === '5 4 3 2 1' && /liftoff/i.test(l[5]); }, 'should print 5, 4, 3, 2, 1, then Liftoff!, each on its own line'])), 'nano countdown.sh', 'Start at n=5, loop while [ $n -ge 1 ], and subtract 1 each time.', NANO('countdown.sh', '#!/bin/bash\nn=5\nwhile [ $n -ge 1 ]; do\n  echo $n\n  n=$((n - 1))\ndone\necho "Liftoff!"')),
             T('Run it.', ranScript('countdown.sh'), 'bash countdown.sh', 'bash countdown.sh, or chmod +x it and use ./countdown.sh'),
@@ -4243,7 +4243,7 @@ Change the permissions of each FILE.
           id: 'u11l1', title: 'Functions', world: () => world(),
           steps: [
             { type: 'learn', title: 'Name a group of commands', body: '<p>A <b>function</b> is a mini script inside your script. Define it once, then call it by name as often as you like. It gets its own <code>$1</code>, <code>$2</code>...</p>', example: 'greet() {\n  echo "Hello, $1!"\n}\ngreet Ed\ngreet Amy' },
-            T('Make a function called <code>hi</code> that prints <b>hi there</b>, then call it.', (c) => c.sh.env.funcs.has('hi') && c.out.includes('hi there'), 'hi() { echo "hi there"; }; hi', 'On one line: hi() { echo "hi there"; }; hi   (note the ; before })'),
+            T('Make a function called <code>hi</code> that prints <b>hi there</b>, then call it.', (c) => c.sh.env.funcs.has('hi') && c.out.includes('hi there'), 'hi() { echo "hi there"; }; hi', 'On one line: hi() { echo "hi there"; }; hi   (note the ; before })', { why: (c) => c.sh.env.funcs.has('hi') && !c.out.includes('hi there') ? 'the function exists now. call it by typing its name: hi' : c.out.includes('hi there') && !c.sh.env.funcs.has('hi') ? 'that printed the text, but make a function called hi first: hi() { echo "hi there"; }' : null }),
             T('Write <code>tools.sh</code> with a function <code>square</code> that prints the square of its first argument. At the end of the script, call <code>square 7</code>.', and(scriptHas('tools.sh', /square\s*\(\s*\)|function\s+square/), behaves('tools.sh', ['', [], (r) => lastLine(r.out) === '49', 'should print 49 as its last line'])), 'nano tools.sh', 'square() { echo $(( $1 * $1 )); }', NANO('tools.sh', '#!/bin/bash\nsquare() {\n  echo $(( $1 * $1 ))\n}\nsquare 7')),
             { type: 'learn', title: 'local', body: '<p>Variables in bash are shared by the whole script, even inside functions. <code>local</code> makes a variable that only exists inside its function, so it can\'t clash with anything else.</p>', example: 'add() {\n  local total=$(( $1 + $2 ))\n  echo $total\n}' },
             { type: 'quiz', q: 'Why use <code>local</code> inside a function?', choices: ['So the variable stays inside the function and can\'t clash with others', 'To make the function faster', 'Bash requires it', 'To share it with other scripts'], answer: 0 },
@@ -4253,7 +4253,7 @@ Change the permissions of each FILE.
           id: 'u11l2', title: 'printf and dates', world: () => world(),
           steps: [
             { type: 'learn', title: 'printf', body: '<p><code>printf</code> prints text with a format, which is great for tidy columns and decimals. Unlike echo, it does not add a new line unless you write <code>\\n</code>.</p>', example: 'printf "%-8s %3d\\n" apples 3\napples     3\nprintf "%.2f\\n" 2.5\n2.50', explainParts: [['%s', 'text'], ['%d', 'whole number'], ['%.2f', 'number with 2 decimals'], ['%-8s', 'text, left-aligned in 8 spaces']] },
-            T('Use printf to print pi (3.14159) rounded to 2 decimals.', (c) => ran('printf')(c) && c.out.trim() === '3.14', 'printf "%.2f\\n" 3.14159', 'printf "%.2f\\n" 3.14159'),
+            T('Use printf to print pi (3.14159) rounded to 2 decimals.', (c) => ran('printf')(c) && c.out.trim() === '3.14', 'printf "%.2f\\n" 3.14159', 'printf "%.2f\\n" 3.14159', { why: (c) => ran('printf')(c) && /3\.14\d/.test(c.out) ? 'too many decimals: %.2f keeps exactly 2' : ran('printf')(c) && c.out.trim() === '3' ? 'that dropped the decimals: use %.2f, not %d' : null }),
             { type: 'learn', title: 'Dates in names', body: '<p><code>date +%F</code> prints today as <code>YYYY-MM-DD</code>. Those names sort in date order, which makes them perfect for backup folders and log files.</p>', example: 'mkdir "backup-$(date +%F)"' },
             T('Make a directory named <b>backup-</b> followed by today\'s date, using <code>$(date +%F)</code>.', (c) => isDir(H('backup-' + today()))(c), 'mkdir backup-$(date +%F)', 'mkdir backup-$(date +%F)'),
             { type: 'quiz', q: 'What does <code>printf "%5d|\\n" 42</code> print?', choices: ['   42|', '42   |', '42|', '00042|'], answer: 0, explain: '%5d pads the number to 5 characters, on the left.' },
@@ -5037,7 +5037,7 @@ Change the permissions of each FILE.
 
   function renderStep() {
     const step = L.queue[L.pos];
-    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null; L.typo = null; L.nudge = null; L.slips = 0; L.noArgs = null; L.broke = null; L.failed = null;
+    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null; L.typo = null; L.nudge = null; L.slips = 0; L.noArgs = null; L.broke = null; L.failed = null; L.why = null;
     const title = L.practice ? '~/practice/review.sh' : `~/course/${unitDir(L.unit)}/${fileName(L.lesson)}`;
     app.innerHTML = `<div class="lesson" style="--u:var(--${L.unit.color})">
       <div class="lesson-top"><div class="wrap lesson-top-in">
@@ -5311,7 +5311,8 @@ Change the permissions of each FILE.
     const brokeTip = L.broke ? `<div class="hint"><span class="lbl">heads up:</span> this step already passed, but with your latest version, <code>./${esc(L.broke.file)}${L.broke.args ? ' ' + esc(L.broke.args) : ''}</code> ${esc(L.broke.want || 'gives the wrong result')}. try running it that way to see what happens.</div>` : '';
     const f = L.failed;
     const failTip = f && !L.broke ? `<div class="hint"><span class="lbl">not yet:</span> <code>./${esc(f.file)}${f.args ? ' ' + esc(f.args) : ''}</code> ${f.needInput ? 'stopped to wait for typed input' : esc(f.want || 'gives the wrong result')}. try running it that way to see what it does.</div>` : '';
-    area.innerHTML = brokeTip + failTip + typoTip + (L.nudge && !L.typo && !(f && !L.broke && L.nudge !== 'noargs') ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]}${['dollar', 'noargs'].includes(L.nudge) ? '' : fileTip}</div>` : '') +
+    const whyTip = L.why ? `<div class="hint"><span class="lbl">not yet:</span> ${esc(L.why)}</div>` : '';
+    area.innerHTML = brokeTip + failTip + whyTip + typoTip + (L.nudge && !L.typo && !L.why && !(f && !L.broke && L.nudge !== 'noargs') ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]}${['dollar', 'noargs'].includes(L.nudge) ? '' : fileTip}</div>` : '') +
       (lvl >= 1 ? `<div class="hint"><span class="lbl">hint:</span> ${esc(s.hint)}</div>` : '') +
       (lvl >= 2 ? `<div class="hint"><span class="lbl">type:</span> <code>${esc(s.answer)}</code>${s.script ? `<br><span class="lbl">then write this, save with ^O and exit with ^X:</span><pre class="example">${esc(s.script)}</pre>` : ''}</div>` : '') +
       `<div class="hint-row">${lvl < 2 ? `<button class="linkbtn" id="hint-btn">${lvl === 0 ? 'show a hint' : 'show me the answer'}</button>` : ''}${resetBtn}</div>`;
@@ -5386,9 +5387,12 @@ Change the permissions of each FILE.
         const na = findNoArgs(ctx);
         L.noArgs = na && !na.guarded ? na : null;
         L.failed = s.script && ctx.failed ? ctx.failed : null;
+        let why = null;
+        try { why = s.why ? s.why(ctx) : null; } catch (e) { why = null; }
+        L.why = why;
         const kind = na && na.guarded ? null : L.noArgs ? 'noargs' : dollar ? 'dollar' : ctx.code !== 0 ? 'error' : ctx.cmds.some((c) => c.name === want) ? 'close' : null;
         L.nudgeChanged = ctx.cmds.some((c) => ['mv', 'cp', 'rm', 'mkdir', 'touch', 'chmod', 'sed'].includes(c.name)) || />/.test(ctx.line);
-        if (kind !== L.nudge || JSON.stringify(typo) !== JSON.stringify(L.typo) || L.failed) { L.nudge = kind; L.typo = typo; drawHintArea(s); }
+        if (kind !== L.nudge || JSON.stringify(typo) !== JSON.stringify(L.typo) || L.failed || L.why) { L.nudge = kind; L.typo = typo; drawHintArea(s); }
       }
     } else if (s.type === 'challenge') checkGoals(ctx);
   }

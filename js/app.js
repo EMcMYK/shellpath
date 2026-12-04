@@ -603,7 +603,7 @@
 
   function renderStep() {
     const step = L.queue[L.pos];
-    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null; L.typo = null; L.nudge = null; L.slips = 0; L.noArgs = null; L.broke = null; L.failed = null;
+    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null; L.typo = null; L.nudge = null; L.slips = 0; L.noArgs = null; L.broke = null; L.failed = null; L.why = null;
     const title = L.practice ? '~/practice/review.sh' : `~/course/${unitDir(L.unit)}/${fileName(L.lesson)}`;
     app.innerHTML = `<div class="lesson" style="--u:var(--${L.unit.color})">
       <div class="lesson-top"><div class="wrap lesson-top-in">
@@ -877,7 +877,8 @@
     const brokeTip = L.broke ? `<div class="hint"><span class="lbl">heads up:</span> this step already passed, but with your latest version, <code>./${esc(L.broke.file)}${L.broke.args ? ' ' + esc(L.broke.args) : ''}</code> ${esc(L.broke.want || 'gives the wrong result')}. try running it that way to see what happens.</div>` : '';
     const f = L.failed;
     const failTip = f && !L.broke ? `<div class="hint"><span class="lbl">not yet:</span> <code>./${esc(f.file)}${f.args ? ' ' + esc(f.args) : ''}</code> ${f.needInput ? 'stopped to wait for typed input' : esc(f.want || 'gives the wrong result')}. try running it that way to see what it does.</div>` : '';
-    area.innerHTML = brokeTip + failTip + typoTip + (L.nudge && !L.typo && !(f && !L.broke && L.nudge !== 'noargs') ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]}${['dollar', 'noargs'].includes(L.nudge) ? '' : fileTip}</div>` : '') +
+    const whyTip = L.why ? `<div class="hint"><span class="lbl">not yet:</span> ${esc(L.why)}</div>` : '';
+    area.innerHTML = brokeTip + failTip + whyTip + typoTip + (L.nudge && !L.typo && !L.why && !(f && !L.broke && L.nudge !== 'noargs') ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]}${['dollar', 'noargs'].includes(L.nudge) ? '' : fileTip}</div>` : '') +
       (lvl >= 1 ? `<div class="hint"><span class="lbl">hint:</span> ${esc(s.hint)}</div>` : '') +
       (lvl >= 2 ? `<div class="hint"><span class="lbl">type:</span> <code>${esc(s.answer)}</code>${s.script ? `<br><span class="lbl">then write this, save with ^O and exit with ^X:</span><pre class="example">${esc(s.script)}</pre>` : ''}</div>` : '') +
       `<div class="hint-row">${lvl < 2 ? `<button class="linkbtn" id="hint-btn">${lvl === 0 ? 'show a hint' : 'show me the answer'}</button>` : ''}${resetBtn}</div>`;
@@ -952,9 +953,12 @@
         const na = findNoArgs(ctx);
         L.noArgs = na && !na.guarded ? na : null;
         L.failed = s.script && ctx.failed ? ctx.failed : null;
+        let why = null;
+        try { why = s.why ? s.why(ctx) : null; } catch (e) { why = null; }
+        L.why = why;
         const kind = na && na.guarded ? null : L.noArgs ? 'noargs' : dollar ? 'dollar' : ctx.code !== 0 ? 'error' : ctx.cmds.some((c) => c.name === want) ? 'close' : null;
         L.nudgeChanged = ctx.cmds.some((c) => ['mv', 'cp', 'rm', 'mkdir', 'touch', 'chmod', 'sed'].includes(c.name)) || />/.test(ctx.line);
-        if (kind !== L.nudge || JSON.stringify(typo) !== JSON.stringify(L.typo) || L.failed) { L.nudge = kind; L.typo = typo; drawHintArea(s); }
+        if (kind !== L.nudge || JSON.stringify(typo) !== JSON.stringify(L.typo) || L.failed || L.why) { L.nudge = kind; L.typo = typo; drawHintArea(s); }
       }
     } else if (s.type === 'challenge') checkGoals(ctx);
   }
