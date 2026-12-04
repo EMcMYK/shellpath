@@ -829,6 +829,7 @@
     if (hb) hb.onclick = () => { L.hintLevel++; if (L.hintLevel === 2) L.usedAnswer = true; drawHintArea(s); L.term.focus(); };
   }
 
+  const hasArgGuard = (src) => /\$\{?#\}?|-z\s+"?\$\{?1\b/.test(src);
   // A script that reads $1 was run with nothing after its name.
   function findNoArgs(ctx) {
     for (const c of ctx.cmds) {
@@ -837,7 +838,9 @@
       else if ((c.name === 'bash' || c.name === 'sh') && c.args.length === 1) { file = c.args[0]; run = `${c.name} ${c.args[0]}`; }
       if (!file) continue;
       const n = ctx.sh.fs.get(ctx.sh.abs(file));
-      if (n && n.type === 'file' && /\$\{?1\b/.test(n.content)) return { run };
+      // Scripts that check for a missing argument themselves ($# or -z "$1") are doing it on purpose.
+      if (n && n.type === 'file' && /\$\{?1\b/.test(n.content) && !hasArgGuard(n.content)) return { run };
+      if (n && n.type === 'file' && hasArgGuard(n.content)) return { run, guarded: true };
     }
     return null;
   }
@@ -865,6 +868,7 @@
       if (!s || s.type !== 'task') return;
       // Already passed, but still explain a script run without its argument...
       const na = findNoArgs(ctx);
+      if (na && na.guarded) { if (L.nudge || L.broke) { L.nudge = null; L.broke = null; drawHintArea(s); } return; }
       if (na) { L.noArgs = na; L.nudge = 'noargs'; L.typo = null; drawHintArea(s); return; }
       // ...and warn if a later edit broke the script this step is about.
       if (s.script) {
@@ -888,9 +892,10 @@
         const want = (s.answer || '').split(' ')[0];
         const typo = findTypo(ctx);
         const dollar = /\$/.test(s.answer || '') && !/\$/.test(ctx.line) && ctx.cmds.some((c) => c.name === want);
-        L.noArgs = findNoArgs(ctx);
+        const na = findNoArgs(ctx);
+        L.noArgs = na && !na.guarded ? na : null;
         L.failed = s.script && ctx.failed ? ctx.failed : null;
-        const kind = L.noArgs ? 'noargs' : dollar ? 'dollar' : ctx.code !== 0 ? 'error' : ctx.cmds.some((c) => c.name === want) ? 'close' : null;
+        const kind = na && na.guarded ? null : L.noArgs ? 'noargs' : dollar ? 'dollar' : ctx.code !== 0 ? 'error' : ctx.cmds.some((c) => c.name === want) ? 'close' : null;
         L.nudgeChanged = ctx.cmds.some((c) => ['mv', 'cp', 'rm', 'mkdir', 'touch', 'chmod', 'sed'].includes(c.name)) || />/.test(ctx.line);
         if (kind !== L.nudge || JSON.stringify(typo) !== JSON.stringify(L.typo) || L.failed) { L.nudge = kind; L.typo = typo; drawHintArea(s); }
       }

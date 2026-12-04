@@ -4161,7 +4161,7 @@ Change the permissions of each FILE.
             { type: 'learn', title: 'elif', body: '<p><code>elif</code> ("else if") checks another condition when the first one fails. The first test that succeeds wins.</p>', example: 'if [ $1 -ge 18 ]; then\n  echo "adult"\nelif [ $1 -ge 13 ]; then\n  echo "teen"\nelse\n  echo "child"\nfi' },
             T('Write <code>grade.sh</code>: it takes a score as <code>$1</code> and prints <b>A</b> for 90 or more, <b>B</b> for 80 or more, and <b>C</b> otherwise.', behaves('grade.sh', ['95', [], (r) => lastLine(r.out) === 'A', 'should print A'], ['90', [], (r) => lastLine(r.out) === 'A', 'should print A (90 or more)'], ['85', [], (r) => lastLine(r.out) === 'B', 'should print B'], ['42', [], (r) => lastLine(r.out) === 'C', 'should print C']), 'nano grade.sh', 'Use -ge to compare numbers, and elif for the middle grade.', Object.assign({ tryArgs: '95' }, NANO('grade.sh', '#!/bin/bash\nif [ $1 -ge 90 ]; then\n  echo A\nelif [ $1 -ge 80 ]; then\n  echo B\nelse\n  echo C\nfi'))),
             { type: 'learn', title: 'exit', body: '<p><code>exit</code> stops a script right away. <code>exit 1</code> also reports failure, so other commands (and <code>&amp;&amp;</code>) know something went wrong.</p><p>Scripts often check their arguments first:</p>', example: 'if [ $# -eq 0 ]; then\n  echo "usage: ./grade.sh SCORE"\n  exit 1\nfi' },
-            T('Improve <code>grade.sh</code>: if no score is given, print a message saying how to use it, then <code>exit 1</code>. Grades must still work.', behaves('grade.sh', ['', [], (r) => r.code !== 0 && (r.out + r.err).trim() !== '', 'should print a message and stop with exit 1'], ['95', [], (r) => lastLine(r.out) === 'A' && r.code === 0, 'should print A and finish successfully (exit code 0)'], ['85', [], (r) => lastLine(r.out) === 'B' && r.code === 0, 'should print B and finish successfully (exit code 0)'], ['42', [], (r) => lastLine(r.out) === 'C' && r.code === 0, 'should print C and finish successfully (exit code 0)']), 'nano grade.sh', 'Put the $# check at the top, right after #!/bin/bash.', Object.assign({ tryArgs: '95' }, NANO('grade.sh', '#!/bin/bash\nif [ $# -eq 0 ]; then\n  echo "usage: ./grade.sh SCORE"\n  exit 1\nfi\nif [ $1 -ge 90 ]; then\n  echo A\nelif [ $1 -ge 80 ]; then\n  echo B\nelse\n  echo C\nfi'))),
+            T('Improve <code>grade.sh</code>: if no score is given, print a message saying how to use it, then <code>exit 1</code>. Grades must still work.', behaves('grade.sh', ['', [], (r) => r.code !== 0 && (r.out + r.err).trim() !== '', 'should print a message and stop with exit 1'], ['95', [], (r) => lastLine(r.out) === 'A' && r.code === 0, 'should print A and finish successfully (exit code 0)'], ['85', [], (r) => lastLine(r.out) === 'B' && r.code === 0, 'should print B and finish successfully (exit code 0)'], ['42', [], (r) => lastLine(r.out) === 'C' && r.code === 0, 'should print C and finish successfully (exit code 0)']), 'nano grade.sh', 'Add a new if at the top of the script (just below the #!/bin/bash line, before the grading if): if [ $# -eq 0 ]; then echo a message; exit 1; fi', Object.assign({ tryArgs: '95' }, NANO('grade.sh', '#!/bin/bash\nif [ $# -eq 0 ]; then\n  echo "usage: ./grade.sh SCORE"\n  exit 1\nfi\nif [ $1 -ge 90 ]; then\n  echo A\nelif [ $1 -ge 80 ]; then\n  echo B\nelse\n  echo C\nfi'))),
             { type: 'quiz', q: 'What does <code>exit 1</code> do in a script?', choices: ['Stops the script and reports failure', 'Prints 1', 'Closes the terminal', 'Skips one line'], answer: 0 },
           ],
         },
@@ -5263,6 +5263,7 @@ Change the permissions of each FILE.
     if (hb) hb.onclick = () => { L.hintLevel++; if (L.hintLevel === 2) L.usedAnswer = true; drawHintArea(s); L.term.focus(); };
   }
 
+  const hasArgGuard = (src) => /\$\{?#\}?|-z\s+"?\$\{?1\b/.test(src);
   // A script that reads $1 was run with nothing after its name.
   function findNoArgs(ctx) {
     for (const c of ctx.cmds) {
@@ -5271,7 +5272,9 @@ Change the permissions of each FILE.
       else if ((c.name === 'bash' || c.name === 'sh') && c.args.length === 1) { file = c.args[0]; run = `${c.name} ${c.args[0]}`; }
       if (!file) continue;
       const n = ctx.sh.fs.get(ctx.sh.abs(file));
-      if (n && n.type === 'file' && /\$\{?1\b/.test(n.content)) return { run };
+      // Scripts that check for a missing argument themselves ($# or -z "$1") are doing it on purpose.
+      if (n && n.type === 'file' && /\$\{?1\b/.test(n.content) && !hasArgGuard(n.content)) return { run };
+      if (n && n.type === 'file' && hasArgGuard(n.content)) return { run, guarded: true };
     }
     return null;
   }
@@ -5299,6 +5302,7 @@ Change the permissions of each FILE.
       if (!s || s.type !== 'task') return;
       // Already passed, but still explain a script run without its argument...
       const na = findNoArgs(ctx);
+      if (na && na.guarded) { if (L.nudge || L.broke) { L.nudge = null; L.broke = null; drawHintArea(s); } return; }
       if (na) { L.noArgs = na; L.nudge = 'noargs'; L.typo = null; drawHintArea(s); return; }
       // ...and warn if a later edit broke the script this step is about.
       if (s.script) {
@@ -5322,9 +5326,10 @@ Change the permissions of each FILE.
         const want = (s.answer || '').split(' ')[0];
         const typo = findTypo(ctx);
         const dollar = /\$/.test(s.answer || '') && !/\$/.test(ctx.line) && ctx.cmds.some((c) => c.name === want);
-        L.noArgs = findNoArgs(ctx);
+        const na = findNoArgs(ctx);
+        L.noArgs = na && !na.guarded ? na : null;
         L.failed = s.script && ctx.failed ? ctx.failed : null;
-        const kind = L.noArgs ? 'noargs' : dollar ? 'dollar' : ctx.code !== 0 ? 'error' : ctx.cmds.some((c) => c.name === want) ? 'close' : null;
+        const kind = na && na.guarded ? null : L.noArgs ? 'noargs' : dollar ? 'dollar' : ctx.code !== 0 ? 'error' : ctx.cmds.some((c) => c.name === want) ? 'close' : null;
         L.nudgeChanged = ctx.cmds.some((c) => ['mv', 'cp', 'rm', 'mkdir', 'touch', 'chmod', 'sed'].includes(c.name)) || />/.test(ctx.line);
         if (kind !== L.nudge || JSON.stringify(typo) !== JSON.stringify(L.typo) || L.failed) { L.nudge = kind; L.typo = typo; drawHintArea(s); }
       }
