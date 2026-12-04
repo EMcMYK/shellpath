@@ -179,7 +179,7 @@
             { type: 'quiz', q: 'Which tests whether the number in <code>$n</code> is greater than 10?', choices: ['[ $n -gt 10 ]', '[ $n > 10 ]', '[$n -gt 10]', '[ $n -greater 10 ]'], answer: 0, explain: 'Inside [ ], > would redirect output into a file called 10. And [ needs spaces around it.' },
             { type: 'learn', title: 'else', body: '<p><code>else</code> runs when the test fails:</p>', example: 'if [ -d "$1" ]; then\n  echo "$1 is a directory"\nelse\n  echo "$1 is not a directory"\nfi' },
             T('Write <code>check.sh</code>: given a file name as <code>$1</code>, it prints <b>yes</b> if that file exists and <b>no</b> if it does not.', behaves('check.sh', ['notes.txt', [], (r) => lastLine(r.out).toLowerCase() === 'yes'], ['nope.txt', [], (r) => lastLine(r.out).toLowerCase() === 'no'], ['todo.txt', [], (r) => lastLine(r.out).toLowerCase() === 'yes']), 'nano check.sh', 'if [ -f "$1" ]; then echo yes; else echo no; fi', NANO('check.sh', '#!/bin/bash\nif [ -f "$1" ]; then\n  echo yes\nelse\n  echo no\nfi')),
-            { type: 'fill', q: 'Type the test that checks whether the variable <code>name</code> is <b>empty</b>.', answers: ['[ -z "$name" ]', '[ -z $name ]', 'test -z "$name"', 'test -z $name'], hint: '-z means "zero length".' },
+            { type: 'fill', usesTest: true, q: 'Type the test that checks whether the variable <code>name</code> is <b>empty</b>.', answers: ['[ -z "$name" ]', '[ -z $name ]', 'test -z "$name"', 'test -z $name'], hint: '-z means "zero length".' },
           ],
         },
         {
@@ -413,8 +413,8 @@
       Q('Which tests whether the text in <code>$a</code> and <code>$b</code> is the same?', ['[ "$a" = "$b" ]', '[ $a -eq $b ]', '[ "$a" == "$b" ', 'if $a is $b'], 0, '-eq is for numbers. For text, use =.'),
     ],
     'u9l2#6': [
-      F('Type the test that checks whether <code>notes.txt</code> is a file that exists.', ['[ -f notes.txt ]', 'test -f notes.txt', '[ -e notes.txt ]'], '-f checks for a file.'),
-      F('Type the test that checks whether the number in <code>$n</code> equals 5.', ['[ $n -eq 5 ]', '[ "$n" -eq 5 ]', 'test $n -eq 5', '[ $n = 5 ]', '[ "$n" = 5 ]'], '-eq compares numbers.'),
+      Object.assign(F('Type the test that checks whether <code>notes.txt</code> is a file that exists.', ['[ -f notes.txt ]', 'test -f notes.txt', '[ -e notes.txt ]'], '-f checks for a file.'), { usesTest: true }),
+      Object.assign(F('Type the test that checks whether the number in <code>$n</code> equals 5.', ['[ $n -eq 5 ]', '[ "$n" -eq 5 ]', 'test $n -eq 5', '[ $n = 5 ]', '[ "$n" = 5 ]'], '-eq compares numbers.'), { usesTest: true }),
     ],
     'u9l3#4': [
       Q('What does <code>elif</code> mean?', ['"else if": check another condition', 'End the if block', 'Repeat the if', 'Print an error'], 0),

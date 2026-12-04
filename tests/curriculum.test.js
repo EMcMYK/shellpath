@@ -99,10 +99,13 @@ for (const f of ['js/lessons.js', 'js/app.js', 'js/shell.js', 'README.md']) {
     [['echo I love Linux'], 'echo I love Windows', false],
     [['echo I love Linux'], 'printf "I love Linux\\n"', false],
     [['rm -r old'], 'rm -rf /', false],
+    [{ answers: ['[ -z "$name" ]'], usesTest: true }, 'if [ -z "$name" ]; then echo "variable is empty"; fi', true],
+    [{ answers: ['[ -z "$name" ]'], usesTest: true }, '[ -z "$name" ] && echo empty', true],
+    [{ answers: ['[ -z "$name" ]'], usesTest: true }, 'if [ -z "$name" ]; echo "variable is empty"', false],
   ];
   for (const [answers, input, want] of cases) {
-    const got = C.gradeFill({ answers }, input, w).ok;
-    if (got === want) passes++; else { fails++; console.log(`FAIL grading "${input}" (accepted: ${answers[0]}) gave ${got}, expected ${want}`); }
+    const got = C.gradeFill(Array.isArray(answers) ? { answers } : answers, input, w).ok;
+    if (got === want) passes++; else { fails++; console.log(`FAIL grading "${input}" gave ${got}, expected ${want}`); }
   }
   // The fruit question: sort -n also works in real Linux; sort -c only checks order, so it fails.
   const pipes = UNITS.flatMap((u) => u.lessons).find((l) => l.id === 'u5l2');

@@ -990,6 +990,9 @@
     let got;
     if (step.setup) { const base = worldFn; worldFn = () => { const w = base(); merge(w.home.learner, JSON.parse(JSON.stringify(step.setup))); return w; }; }
     try { got = tryIt(input); } catch (e) { return { ok: false }; }
+    // "Type the test" questions: a complete command built around the right test also counts,
+    // like  if [ -z "$name" ]; then echo empty; fi  or  [ -z "$name" ] && echo empty
+    if (step.usesTest && !/syntax error|unexpected end of file/.test(got.err) && step.answers.some((a) => norm(input).includes(norm(a)))) return { ok: true, got };
     const firstWord = (x) => x.trim().split(/\s+/)[0];
     try {
       const want = tryIt(step.answers[0]);

@@ -722,6 +722,12 @@
     else msg = 'right command, but it does something different. ';
     const err = graded && graded.got && graded.got.err;
     if (known && err) msg += `<br>if you ran it, you would get: <code>${esc(err.split('\n')[0])}</code><br>`;
+    const t = input.trim();
+    if (/^if\b/.test(t) && (!/;\s*then\b|\bthen\b/.test(t) || !/\bfi\s*$/.test(t))) {
+      msg += ' an <code>if</code> needs <code>then</code> before its commands and <code>fi</code> at the end: <code>if [ ... ]; then echo yes; fi</code><br>';
+    } else if (/^(for|while)\b/.test(t) && (!/\bdo\b/.test(t) || !/\bdone\s*$/.test(t))) {
+      msg += ' a loop needs <code>do</code> before its commands and <code>done</code> at the end.<br>';
+    }
     if (/(^|\s)~/.test(input) && !s.answers.some((a) => a.includes('~'))) {
       msg += ' remember: <code>~</code> means your home directory, <code>/home/learner</code>. a path that starts with <code>/</code> starts from the very top instead.<br>';
     }
