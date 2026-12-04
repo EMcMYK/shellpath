@@ -1066,6 +1066,7 @@ Change the permissions of each FILE.
         return res('', `${name}: not available here. ShellPath has nano: try  nano FILE`, 127);
       }
       if (name === '[[') return res('', '[[: ShellPath supports single brackets. Use  [ ... ]  instead', 127);
+      if (name.length > 1 && name.startsWith('[') && name !== '[[') return res('', `${name}: command not found. (Missing a space? [ is a command of its own and needs spaces around it:  [ ${name.slice(1)} ... ])`, 127);
       const near = Object.keys(CMDS).filter((c) => /^[a-z]/.test(c) && c.length > 1 && typoDistance(c, name) === 1);
       if (near.length && name.length > 2) return res('', `${name}: command not found. Did you mean: ${near.slice(0, 3).join(', ')}?`, 127);
       return res('', `${name}: command not found`, 127);
@@ -3994,7 +3995,12 @@ Change the permissions of each FILE.
   // behaves('x.sh', [args, inputs, (r) => bool], ...): every case must pass
   const behaves = (p, ...cases) => (c) => {
     if (content(c, H(p)) === null) return false;
-    return cases.every(([args, inputs, pred]) => { const r = trial(c, `bash ${p} ${args}`, inputs); return !r.needInput && pred(r); });
+    return cases.every(([args, inputs, pred]) => {
+      const r = trial(c, `bash ${p} ${args}`, inputs);
+      const ok = !r.needInput && pred(r);
+      if (!ok) c.failed = { file: p, args }; // remembered so the game can say which run went wrong
+      return ok;
+    });
   };
   // The player ran the script (./x.sh or bash x.sh) and it succeeded.
   const ranScript = (p, pred) => (c) => c.code === 0 && c.cmds.some((x) => {
@@ -5031,7 +5037,7 @@ Change the permissions of each FILE.
 
   function renderStep() {
     const step = L.queue[L.pos];
-    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null; L.typo = null; L.nudge = null; L.slips = 0; L.noArgs = null;
+    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null; L.typo = null; L.nudge = null; L.slips = 0; L.noArgs = null; L.broke = null;
     const title = L.practice ? '~/practice/review.sh' : `~/course/${unitDir(L.unit)}/${fileName(L.lesson)}`;
     app.innerHTML = `<div class="lesson" style="--u:var(--${L.unit.color})">
       <div class="lesson-top"><div class="wrap lesson-top-in">
@@ -5245,7 +5251,8 @@ Change the permissions of each FILE.
     };
     const fileTip = L.nudgeChanged ? ' made a typo that changed a file? fix it with another command, or reset the files and try again.' : '';
     const typoTip = L.typo ? `<div class="hint"><span class="lbl">typo?</span> there is no <code>${esc(L.typo.typed)}</code> here. did you mean <code>${esc(L.typo.meant)}</code>? check the spelling and try again.</div>` : '';
-    area.innerHTML = typoTip + (L.nudge && !L.typo ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]}${['dollar', 'noargs'].includes(L.nudge) ? '' : fileTip}</div>` : '') +
+    const brokeTip = L.broke ? `<div class="hint"><span class="lbl">heads up:</span> this step already passed, but your latest <code>${esc(L.broke.file)}</code> gives the wrong result for <code>./${esc(L.broke.file)}${L.broke.args ? ' ' + esc(L.broke.args) : ''}</code>. try running it that way to see what happens.</div>` : '';
+    area.innerHTML = brokeTip + typoTip + (L.nudge && !L.typo ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]}${['dollar', 'noargs'].includes(L.nudge) ? '' : fileTip}</div>` : '') +
       (lvl >= 1 ? `<div class="hint"><span class="lbl">hint:</span> ${esc(s.hint)}</div>` : '') +
       (lvl >= 2 ? `<div class="hint"><span class="lbl">type:</span> <code>${esc(s.answer)}</code>${s.script ? `<br><span class="lbl">then write this, save with ^O and exit with ^X:</span><pre class="example">${esc(s.script)}</pre>` : ''}</div>` : '') +
       `<div class="hint-row">${lvl < 2 ? `<button class="linkbtn" id="hint-btn">${lvl === 0 ? 'show a hint' : 'show me the answer'}</button>` : ''}${resetBtn}</div>`;
@@ -5287,9 +5294,17 @@ Change the permissions of each FILE.
     if (!L) return;
     const s = L.step;
     if (L.state === 'checked') {
-      // Already passed, but still explain a script run without its argument.
-      const na = s && s.type === 'task' && findNoArgs(ctx);
-      if (na) { L.noArgs = na; L.nudge = 'noargs'; L.typo = null; drawHintArea(s); }
+      if (!s || s.type !== 'task') return;
+      // Already passed, but still explain a script run without its argument...
+      const na = findNoArgs(ctx);
+      if (na) { L.noArgs = na; L.nudge = 'noargs'; L.typo = null; drawHintArea(s); return; }
+      // ...and warn if a later edit broke the script this step is about.
+      if (s.script) {
+        let stillOk = true;
+        try { stillOk = !!s.check(ctx); } catch (e) { stillOk = false; }
+        const broke = !stillOk && ctx.failed ? ctx.failed : null;
+        if (JSON.stringify(broke) !== JSON.stringify(L.broke)) { L.broke = broke; drawHintArea(s); }
+      }
       return;
     }
     if (s.type === 'task') {

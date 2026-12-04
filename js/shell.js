@@ -781,6 +781,7 @@ Change the permissions of each FILE.
         return res('', `${name}: not available here. ShellPath has nano: try  nano FILE`, 127);
       }
       if (name === '[[') return res('', '[[: ShellPath supports single brackets. Use  [ ... ]  instead', 127);
+      if (name.length > 1 && name.startsWith('[') && name !== '[[') return res('', `${name}: command not found. (Missing a space? [ is a command of its own and needs spaces around it:  [ ${name.slice(1)} ... ])`, 127);
       const near = Object.keys(CMDS).filter((c) => /^[a-z]/.test(c) && c.length > 1 && typoDistance(c, name) === 1);
       if (near.length && name.length > 2) return res('', `${name}: command not found. Did you mean: ${near.slice(0, 3).join(', ')}?`, 127);
       return res('', `${name}: command not found`, 127);

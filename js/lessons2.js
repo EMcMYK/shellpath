@@ -27,7 +27,12 @@
   // behaves('x.sh', [args, inputs, (r) => bool], ...): every case must pass
   const behaves = (p, ...cases) => (c) => {
     if (content(c, H(p)) === null) return false;
-    return cases.every(([args, inputs, pred]) => { const r = trial(c, `bash ${p} ${args}`, inputs); return !r.needInput && pred(r); });
+    return cases.every(([args, inputs, pred]) => {
+      const r = trial(c, `bash ${p} ${args}`, inputs);
+      const ok = !r.needInput && pred(r);
+      if (!ok) c.failed = { file: p, args }; // remembered so the game can say which run went wrong
+      return ok;
+    });
   };
   // The player ran the script (./x.sh or bash x.sh) and it succeeded.
   const ranScript = (p, pred) => (c) => c.code === 0 && c.cmds.some((x) => {

@@ -603,7 +603,7 @@
 
   function renderStep() {
     const step = L.queue[L.pos];
-    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null; L.typo = null; L.nudge = null; L.slips = 0; L.noArgs = null;
+    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null; L.typo = null; L.nudge = null; L.slips = 0; L.noArgs = null; L.broke = null;
     const title = L.practice ? '~/practice/review.sh' : `~/course/${unitDir(L.unit)}/${fileName(L.lesson)}`;
     app.innerHTML = `<div class="lesson" style="--u:var(--${L.unit.color})">
       <div class="lesson-top"><div class="wrap lesson-top-in">
@@ -817,7 +817,8 @@
     };
     const fileTip = L.nudgeChanged ? ' made a typo that changed a file? fix it with another command, or reset the files and try again.' : '';
     const typoTip = L.typo ? `<div class="hint"><span class="lbl">typo?</span> there is no <code>${esc(L.typo.typed)}</code> here. did you mean <code>${esc(L.typo.meant)}</code>? check the spelling and try again.</div>` : '';
-    area.innerHTML = typoTip + (L.nudge && !L.typo ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]}${['dollar', 'noargs'].includes(L.nudge) ? '' : fileTip}</div>` : '') +
+    const brokeTip = L.broke ? `<div class="hint"><span class="lbl">heads up:</span> this step already passed, but your latest <code>${esc(L.broke.file)}</code> gives the wrong result for <code>./${esc(L.broke.file)}${L.broke.args ? ' ' + esc(L.broke.args) : ''}</code>. try running it that way to see what happens.</div>` : '';
+    area.innerHTML = brokeTip + typoTip + (L.nudge && !L.typo ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]}${['dollar', 'noargs'].includes(L.nudge) ? '' : fileTip}</div>` : '') +
       (lvl >= 1 ? `<div class="hint"><span class="lbl">hint:</span> ${esc(s.hint)}</div>` : '') +
       (lvl >= 2 ? `<div class="hint"><span class="lbl">type:</span> <code>${esc(s.answer)}</code>${s.script ? `<br><span class="lbl">then write this, save with ^O and exit with ^X:</span><pre class="example">${esc(s.script)}</pre>` : ''}</div>` : '') +
       `<div class="hint-row">${lvl < 2 ? `<button class="linkbtn" id="hint-btn">${lvl === 0 ? 'show a hint' : 'show me the answer'}</button>` : ''}${resetBtn}</div>`;
@@ -859,9 +860,17 @@
     if (!L) return;
     const s = L.step;
     if (L.state === 'checked') {
-      // Already passed, but still explain a script run without its argument.
-      const na = s && s.type === 'task' && findNoArgs(ctx);
-      if (na) { L.noArgs = na; L.nudge = 'noargs'; L.typo = null; drawHintArea(s); }
+      if (!s || s.type !== 'task') return;
+      // Already passed, but still explain a script run without its argument...
+      const na = findNoArgs(ctx);
+      if (na) { L.noArgs = na; L.nudge = 'noargs'; L.typo = null; drawHintArea(s); return; }
+      // ...and warn if a later edit broke the script this step is about.
+      if (s.script) {
+        let stillOk = true;
+        try { stillOk = !!s.check(ctx); } catch (e) { stillOk = false; }
+        const broke = !stillOk && ctx.failed ? ctx.failed : null;
+        if (JSON.stringify(broke) !== JSON.stringify(L.broke)) { L.broke = broke; drawHintArea(s); }
+      }
       return;
     }
     if (s.type === 'task') {
