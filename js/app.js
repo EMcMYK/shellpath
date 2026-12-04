@@ -603,7 +603,7 @@
 
   function renderStep() {
     const step = L.queue[L.pos];
-    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null; L.typo = null; L.nudge = null; L.slips = 0;
+    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null; L.typo = null; L.nudge = null; L.slips = 0; L.noArgs = null;
     const title = L.practice ? '~/practice/review.sh' : `~/course/${unitDir(L.unit)}/${fileName(L.lesson)}`;
     app.innerHTML = `<div class="lesson" style="--u:var(--${L.unit.color})">
       <div class="lesson-top"><div class="wrap lesson-top-in">
@@ -813,16 +813,30 @@
       error: 'errors are normal. read the red text, it usually says what went wrong.',
       close: 'close! that ran, but did not finish the job. compare it with the task and check the spelling.',
       dollar: 'to <b>read</b> a variable, put a <code>$</code> in front of its name, like <code>$color</code>. without the <code>$</code>, it is just a word.',
+      noargs: L.noArgs ? `your script uses <code>$1</code>, but you ran it with nothing after its name, so <code>$1</code> was empty. put a value after the name: <code>${esc(L.noArgs.run)} ${esc(s.tryArgs || 'VALUE')}</code>` : '',
     };
     const fileTip = L.nudgeChanged ? ' made a typo that changed a file? fix it with another command, or reset the files and try again.' : '';
     const typoTip = L.typo ? `<div class="hint"><span class="lbl">typo?</span> there is no <code>${esc(L.typo.typed)}</code> here. did you mean <code>${esc(L.typo.meant)}</code>? check the spelling and try again.</div>` : '';
-    area.innerHTML = typoTip + (L.nudge && !L.typo ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]}${L.nudge === 'dollar' ? '' : fileTip}</div>` : '') +
+    area.innerHTML = typoTip + (L.nudge && !L.typo ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]}${['dollar', 'noargs'].includes(L.nudge) ? '' : fileTip}</div>` : '') +
       (lvl >= 1 ? `<div class="hint"><span class="lbl">hint:</span> ${esc(s.hint)}</div>` : '') +
       (lvl >= 2 ? `<div class="hint"><span class="lbl">type:</span> <code>${esc(s.answer)}</code>${s.script ? `<br><span class="lbl">then write this, save with ^O and exit with ^X:</span><pre class="example">${esc(s.script)}</pre>` : ''}</div>` : '') +
       `<div class="hint-row">${lvl < 2 ? `<button class="linkbtn" id="hint-btn">${lvl === 0 ? 'show a hint' : 'show me the answer'}</button>` : ''}${resetBtn}</div>`;
     document.getElementById('reset-files').onclick = resetFiles;
     const hb = document.getElementById('hint-btn');
     if (hb) hb.onclick = () => { L.hintLevel++; if (L.hintLevel === 2) L.usedAnswer = true; drawHintArea(s); L.term.focus(); };
+  }
+
+  // A script that reads $1 was run with nothing after its name.
+  function findNoArgs(ctx) {
+    for (const c of ctx.cmds) {
+      let file = null, run = null;
+      if (c.name.includes('/') && !c.args.length) { file = c.name; run = c.name; }
+      else if ((c.name === 'bash' || c.name === 'sh') && c.args.length === 1) { file = c.args[0]; run = `${c.name} ${c.args[0]}`; }
+      if (!file) continue;
+      const n = ctx.sh.fs.get(ctx.sh.abs(file));
+      if (n && n.type === 'file' && /\$\{?1\b/.test(n.content)) return { run };
+    }
+    return null;
   }
 
   // A name in the command that doesn't exist, but is one or two typos away from one that does.
@@ -842,8 +856,14 @@
   }
 
   function onCommand(ctx) {
-    if (!L || L.state === 'checked') return;
+    if (!L) return;
     const s = L.step;
+    if (L.state === 'checked') {
+      // Already passed, but still explain a script run without its argument.
+      const na = s && s.type === 'task' && findNoArgs(ctx);
+      if (na) { L.noArgs = na; L.nudge = 'noargs'; L.typo = null; drawHintArea(s); }
+      return;
+    }
     if (s.type === 'task') {
       let ok = false;
       try { ok = !!s.check(ctx); } catch (e) { ok = false; }
@@ -857,7 +877,8 @@
         const want = (s.answer || '').split(' ')[0];
         const typo = findTypo(ctx);
         const dollar = /\$/.test(s.answer || '') && !/\$/.test(ctx.line) && ctx.cmds.some((c) => c.name === want);
-        const kind = dollar ? 'dollar' : ctx.code !== 0 ? 'error' : ctx.cmds.some((c) => c.name === want) ? 'close' : null;
+        L.noArgs = findNoArgs(ctx);
+        const kind = L.noArgs ? 'noargs' : dollar ? 'dollar' : ctx.code !== 0 ? 'error' : ctx.cmds.some((c) => c.name === want) ? 'close' : null;
         L.nudgeChanged = ctx.cmds.some((c) => ['mv', 'cp', 'rm', 'mkdir', 'touch', 'chmod', 'sed'].includes(c.name)) || />/.test(ctx.line);
         if (kind !== L.nudge || JSON.stringify(typo) !== JSON.stringify(L.typo)) { L.nudge = kind; L.typo = typo; drawHintArea(s); }
       }

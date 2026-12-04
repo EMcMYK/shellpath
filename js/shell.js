@@ -765,7 +765,11 @@ Change the permissions of each FILE.
       } else r = this.notFound(name);
       if (typeof r === 'number') return r;
       if (r.out !== '' && r.out != null) io.sink.write(r.raw ? r.out : r.out + '\n', 'out');
-      if (r.err) io.sink.write((this.depth > 0 && r.code === 127 ? this.errPrefix() : '') + r.err + '\n', 'err');
+      if (r.err) {
+        let e = r.err;
+        if (this.depth > 0 && (r.code === 127 || SCRIPT_BUILTINS.has(name))) e = this.errPrefix() + e.replace(/^bash: /, '');
+        io.sink.write(e + '\n', 'err');
+      }
       return r.code;
     }
     notFound(name) {
@@ -894,6 +898,8 @@ Change the permissions of each FILE.
 
   /* ---------- Engine pieces outside the class ---------- */
   const STEP_LIMIT = 20000;
+  // Builtins whose errors bash reports with the script name and line number.
+  const SCRIPT_BUILTINS = new Set(['[', 'test', 'cd', 'read', 'shift', 'local', 'return', 'break', 'continue', 'export', 'let', 'printf', 'source', '.', 'exit', 'declare', 'unset']);
   class Flow { constructor(kind, code) { this.kind = kind; this.code = code; } }
   class NeedInput { }
   class ShellError extends Error { constructor(msg, eof, line) { super(msg); this.eof = !!eof; this.line = line; } }
@@ -1695,6 +1701,7 @@ Change the permissions of each FILE.
         }
       }
       if (UN.includes(a[i]) && a[i + 1] === undefined && a.length > 1) throw new ShellError(`${a[i]}: unary operator expected`);
+      if (BIN.includes(a[i]) && /^-/.test(a[i]) && a.length - i === 2) throw new ShellError(`${a[i]}: unary operator expected`);
       const v = a[i++];
       if (v === undefined) return false;
       return v !== '';

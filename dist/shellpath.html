@@ -1050,7 +1050,11 @@ Change the permissions of each FILE.
       } else r = this.notFound(name);
       if (typeof r === 'number') return r;
       if (r.out !== '' && r.out != null) io.sink.write(r.raw ? r.out : r.out + '\n', 'out');
-      if (r.err) io.sink.write((this.depth > 0 && r.code === 127 ? this.errPrefix() : '') + r.err + '\n', 'err');
+      if (r.err) {
+        let e = r.err;
+        if (this.depth > 0 && (r.code === 127 || SCRIPT_BUILTINS.has(name))) e = this.errPrefix() + e.replace(/^bash: /, '');
+        io.sink.write(e + '\n', 'err');
+      }
       return r.code;
     }
     notFound(name) {
@@ -1179,6 +1183,8 @@ Change the permissions of each FILE.
 
   /* ---------- Engine pieces outside the class ---------- */
   const STEP_LIMIT = 20000;
+  // Builtins whose errors bash reports with the script name and line number.
+  const SCRIPT_BUILTINS = new Set(['[', 'test', 'cd', 'read', 'shift', 'local', 'return', 'break', 'continue', 'export', 'let', 'printf', 'source', '.', 'exit', 'declare', 'unset']);
   class Flow { constructor(kind, code) { this.kind = kind; this.code = code; } }
   class NeedInput { }
   class ShellError extends Error { constructor(msg, eof, line) { super(msg); this.eof = !!eof; this.line = line; } }
@@ -1980,6 +1986,7 @@ Change the permissions of each FILE.
         }
       }
       if (UN.includes(a[i]) && a[i + 1] === undefined && a.length > 1) throw new ShellError(`${a[i]}: unary operator expected`);
+      if (BIN.includes(a[i]) && /^-/.test(a[i]) && a.length - i === 2) throw new ShellError(`${a[i]}: unary operator expected`);
       const v = a[i++];
       if (v === undefined) return false;
       return v !== '';
@@ -4090,7 +4097,7 @@ Change the permissions of each FILE.
           id: 'u8l3', title: 'Script arguments', world: () => world(),
           steps: [
             { type: 'learn', title: '$1, $2 and friends', body: '<p>Words you type after a script name are its <b>arguments</b>. Inside the script:</p>', example: './greet.sh Ed Paris', explainParts: [['$1', 'the first argument (Ed)'], ['$2', 'the second argument (Paris)'], ['$#', 'how many arguments there are (2)'], ['$@', 'all of them'], ['$0', 'the script\'s own name']] },
-            T('Write <code>hi.sh</code> that prints <b>Hi,</b> followed by its first argument. <code>bash hi.sh Ed</code> should print <b>Hi, Ed</b>.', behaves('hi.sh', ['Zed', [], (r) => /hi,? zed/i.test(r.out)], ['Amy', [], (r) => /hi,? amy/i.test(r.out)]), 'nano hi.sh', 'echo "Hi, $1"', NANO('hi.sh', '#!/bin/bash\necho "Hi, $1"')),
+            T('Write <code>hi.sh</code> that prints <b>Hi,</b> followed by its first argument. <code>bash hi.sh Ed</code> should print <b>Hi, Ed</b>.', behaves('hi.sh', ['Zed', [], (r) => /hi,? zed/i.test(r.out)], ['Amy', [], (r) => /hi,? amy/i.test(r.out)]), 'nano hi.sh', 'echo "Hi, $1"', Object.assign({ tryArgs: 'Ed' }, NANO('hi.sh', '#!/bin/bash\necho "Hi, $1"'))),
             T('Run it with your own name as the argument.', ranScript('hi.sh', (a) => a.length >= 1), 'bash hi.sh Ed', 'Put a name after the script name.'),
             { type: 'quiz', q: 'You run <code>./copy.sh a.txt b.txt</code>. What is <code>$2</code>?', choices: ['b.txt', 'a.txt', './copy.sh', '2'], answer: 0 },
             { type: 'quiz', q: 'What does <code>$#</code> hold?', choices: ['How many arguments were given', 'The first argument', 'The script\'s name', 'A comment'], answer: 0 },
@@ -4138,7 +4145,7 @@ Change the permissions of each FILE.
             { type: 'learn', title: 'Things you can test', body: '<p>Common tests inside <code>[ ]</code>:</p>', example: '[ -f FILE ]       is a file\n[ -d DIR ]        is a directory\n[ -z "$s" ]       text is empty\n[ "$a" = "$b" ]   text is the same\n[ "$a" != "$b" ]  text is different\n[ $n -eq 5 ]      number equals\n[ $n -lt 5 ]      less than   (-le: less or equal)\n[ $n -gt 5 ]      greater than (-ge: greater or equal)' },
             { type: 'quiz', q: 'Which tests whether the number in <code>$n</code> is greater than 10?', choices: ['[ $n -gt 10 ]', '[ $n > 10 ]', '[$n -gt 10]', '[ $n -greater 10 ]'], answer: 0, explain: 'Inside [ ], > would redirect output into a file called 10. And [ needs spaces around it.' },
             { type: 'learn', title: 'else', body: '<p><code>else</code> runs when the test fails:</p>', example: 'if [ -d "$1" ]; then\n  echo "$1 is a directory"\nelse\n  echo "$1 is not a directory"\nfi' },
-            T('Write <code>check.sh</code>: given a file name as <code>$1</code>, it prints <b>yes</b> if that file exists and <b>no</b> if it does not.', behaves('check.sh', ['notes.txt', [], (r) => lastLine(r.out).toLowerCase() === 'yes'], ['nope.txt', [], (r) => lastLine(r.out).toLowerCase() === 'no'], ['todo.txt', [], (r) => lastLine(r.out).toLowerCase() === 'yes']), 'nano check.sh', 'if [ -f "$1" ]; then echo yes; else echo no; fi', NANO('check.sh', '#!/bin/bash\nif [ -f "$1" ]; then\n  echo yes\nelse\n  echo no\nfi')),
+            T('Write <code>check.sh</code>: given a file name as <code>$1</code>, it prints <b>yes</b> if that file exists and <b>no</b> if it does not.', behaves('check.sh', ['notes.txt', [], (r) => lastLine(r.out).toLowerCase() === 'yes'], ['nope.txt', [], (r) => lastLine(r.out).toLowerCase() === 'no'], ['todo.txt', [], (r) => lastLine(r.out).toLowerCase() === 'yes']), 'nano check.sh', 'if [ -f "$1" ]; then echo yes; else echo no; fi', Object.assign({ tryArgs: 'notes.txt' }, NANO('check.sh', '#!/bin/bash\nif [ -f "$1" ]; then\n  echo yes\nelse\n  echo no\nfi'))),
             { type: 'fill', usesTest: true, q: 'Type the test that checks whether the variable <code>name</code> is <b>empty</b>.', answers: ['[ -z "$name" ]', '[ -z $name ]', 'test -z "$name"', 'test -z $name'], hint: '-z means "zero length".' },
           ],
         },
@@ -4146,9 +4153,9 @@ Change the permissions of each FILE.
           id: 'u9l3', title: 'Numbers and elif', world: () => world(),
           steps: [
             { type: 'learn', title: 'elif', body: '<p><code>elif</code> ("else if") checks another condition when the first one fails. The first test that succeeds wins.</p>', example: 'if [ $1 -ge 18 ]; then\n  echo "adult"\nelif [ $1 -ge 13 ]; then\n  echo "teen"\nelse\n  echo "child"\nfi' },
-            T('Write <code>grade.sh</code>: it takes a score as <code>$1</code> and prints <b>A</b> for 90 or more, <b>B</b> for 80 or more, and <b>C</b> otherwise.', behaves('grade.sh', ['95', [], (r) => lastLine(r.out) === 'A'], ['90', [], (r) => lastLine(r.out) === 'A'], ['85', [], (r) => lastLine(r.out) === 'B'], ['42', [], (r) => lastLine(r.out) === 'C']), 'nano grade.sh', 'Use -ge to compare numbers, and elif for the middle grade.', NANO('grade.sh', '#!/bin/bash\nif [ $1 -ge 90 ]; then\n  echo A\nelif [ $1 -ge 80 ]; then\n  echo B\nelse\n  echo C\nfi')),
+            T('Write <code>grade.sh</code>: it takes a score as <code>$1</code> and prints <b>A</b> for 90 or more, <b>B</b> for 80 or more, and <b>C</b> otherwise.', behaves('grade.sh', ['95', [], (r) => lastLine(r.out) === 'A'], ['90', [], (r) => lastLine(r.out) === 'A'], ['85', [], (r) => lastLine(r.out) === 'B'], ['42', [], (r) => lastLine(r.out) === 'C']), 'nano grade.sh', 'Use -ge to compare numbers, and elif for the middle grade.', Object.assign({ tryArgs: '95' }, NANO('grade.sh', '#!/bin/bash\nif [ $1 -ge 90 ]; then\n  echo A\nelif [ $1 -ge 80 ]; then\n  echo B\nelse\n  echo C\nfi'))),
             { type: 'learn', title: 'exit', body: '<p><code>exit</code> stops a script right away. <code>exit 1</code> also reports failure, so other commands (and <code>&amp;&amp;</code>) know something went wrong.</p><p>Scripts often check their arguments first:</p>', example: 'if [ $# -eq 0 ]; then\n  echo "usage: ./grade.sh SCORE"\n  exit 1\nfi' },
-            T('Improve <code>grade.sh</code>: if no score is given, print a line containing <b>usage</b> and <code>exit 1</code>. Grades must still work.', behaves('grade.sh', ['', [], (r) => r.code !== 0 && /usage/i.test(r.out + r.err)], ['95', [], (r) => lastLine(r.out) === 'A'], ['85', [], (r) => lastLine(r.out) === 'B']), 'nano grade.sh', 'Put the $# check at the top, right after #!/bin/bash.', NANO('grade.sh', '#!/bin/bash\nif [ $# -eq 0 ]; then\n  echo "usage: ./grade.sh SCORE"\n  exit 1\nfi\nif [ $1 -ge 90 ]; then\n  echo A\nelif [ $1 -ge 80 ]; then\n  echo B\nelse\n  echo C\nfi')),
+            T('Improve <code>grade.sh</code>: if no score is given, print a line containing <b>usage</b> and <code>exit 1</code>. Grades must still work.', behaves('grade.sh', ['', [], (r) => r.code !== 0 && /usage/i.test(r.out + r.err)], ['95', [], (r) => lastLine(r.out) === 'A'], ['85', [], (r) => lastLine(r.out) === 'B']), 'nano grade.sh', 'Put the $# check at the top, right after #!/bin/bash.', Object.assign({ tryArgs: '95' }, NANO('grade.sh', '#!/bin/bash\nif [ $# -eq 0 ]; then\n  echo "usage: ./grade.sh SCORE"\n  exit 1\nfi\nif [ $1 -ge 90 ]; then\n  echo A\nelif [ $1 -ge 80 ]; then\n  echo B\nelse\n  echo C\nfi'))),
             { type: 'quiz', q: 'What does <code>exit 1</code> do in a script?', choices: ['Stops the script and reports failure', 'Prints 1', 'Closes the terminal', 'Skips one line'], answer: 0 },
           ],
         },
@@ -5024,7 +5031,7 @@ Change the permissions of each FILE.
 
   function renderStep() {
     const step = L.queue[L.pos];
-    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null; L.typo = null; L.nudge = null; L.slips = 0;
+    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null; L.typo = null; L.nudge = null; L.slips = 0; L.noArgs = null;
     const title = L.practice ? '~/practice/review.sh' : `~/course/${unitDir(L.unit)}/${fileName(L.lesson)}`;
     app.innerHTML = `<div class="lesson" style="--u:var(--${L.unit.color})">
       <div class="lesson-top"><div class="wrap lesson-top-in">
@@ -5234,16 +5241,30 @@ Change the permissions of each FILE.
       error: 'errors are normal. read the red text, it usually says what went wrong.',
       close: 'close! that ran, but did not finish the job. compare it with the task and check the spelling.',
       dollar: 'to <b>read</b> a variable, put a <code>$</code> in front of its name, like <code>$color</code>. without the <code>$</code>, it is just a word.',
+      noargs: L.noArgs ? `your script uses <code>$1</code>, but you ran it with nothing after its name, so <code>$1</code> was empty. put a value after the name: <code>${esc(L.noArgs.run)} ${esc(s.tryArgs || 'VALUE')}</code>` : '',
     };
     const fileTip = L.nudgeChanged ? ' made a typo that changed a file? fix it with another command, or reset the files and try again.' : '';
     const typoTip = L.typo ? `<div class="hint"><span class="lbl">typo?</span> there is no <code>${esc(L.typo.typed)}</code> here. did you mean <code>${esc(L.typo.meant)}</code>? check the spelling and try again.</div>` : '';
-    area.innerHTML = typoTip + (L.nudge && !L.typo ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]}${L.nudge === 'dollar' ? '' : fileTip}</div>` : '') +
+    area.innerHTML = typoTip + (L.nudge && !L.typo ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]}${['dollar', 'noargs'].includes(L.nudge) ? '' : fileTip}</div>` : '') +
       (lvl >= 1 ? `<div class="hint"><span class="lbl">hint:</span> ${esc(s.hint)}</div>` : '') +
       (lvl >= 2 ? `<div class="hint"><span class="lbl">type:</span> <code>${esc(s.answer)}</code>${s.script ? `<br><span class="lbl">then write this, save with ^O and exit with ^X:</span><pre class="example">${esc(s.script)}</pre>` : ''}</div>` : '') +
       `<div class="hint-row">${lvl < 2 ? `<button class="linkbtn" id="hint-btn">${lvl === 0 ? 'show a hint' : 'show me the answer'}</button>` : ''}${resetBtn}</div>`;
     document.getElementById('reset-files').onclick = resetFiles;
     const hb = document.getElementById('hint-btn');
     if (hb) hb.onclick = () => { L.hintLevel++; if (L.hintLevel === 2) L.usedAnswer = true; drawHintArea(s); L.term.focus(); };
+  }
+
+  // A script that reads $1 was run with nothing after its name.
+  function findNoArgs(ctx) {
+    for (const c of ctx.cmds) {
+      let file = null, run = null;
+      if (c.name.includes('/') && !c.args.length) { file = c.name; run = c.name; }
+      else if ((c.name === 'bash' || c.name === 'sh') && c.args.length === 1) { file = c.args[0]; run = `${c.name} ${c.args[0]}`; }
+      if (!file) continue;
+      const n = ctx.sh.fs.get(ctx.sh.abs(file));
+      if (n && n.type === 'file' && /\$\{?1\b/.test(n.content)) return { run };
+    }
+    return null;
   }
 
   // A name in the command that doesn't exist, but is one or two typos away from one that does.
@@ -5263,8 +5284,14 @@ Change the permissions of each FILE.
   }
 
   function onCommand(ctx) {
-    if (!L || L.state === 'checked') return;
+    if (!L) return;
     const s = L.step;
+    if (L.state === 'checked') {
+      // Already passed, but still explain a script run without its argument.
+      const na = s && s.type === 'task' && findNoArgs(ctx);
+      if (na) { L.noArgs = na; L.nudge = 'noargs'; L.typo = null; drawHintArea(s); }
+      return;
+    }
     if (s.type === 'task') {
       let ok = false;
       try { ok = !!s.check(ctx); } catch (e) { ok = false; }
@@ -5278,7 +5305,8 @@ Change the permissions of each FILE.
         const want = (s.answer || '').split(' ')[0];
         const typo = findTypo(ctx);
         const dollar = /\$/.test(s.answer || '') && !/\$/.test(ctx.line) && ctx.cmds.some((c) => c.name === want);
-        const kind = dollar ? 'dollar' : ctx.code !== 0 ? 'error' : ctx.cmds.some((c) => c.name === want) ? 'close' : null;
+        L.noArgs = findNoArgs(ctx);
+        const kind = L.noArgs ? 'noargs' : dollar ? 'dollar' : ctx.code !== 0 ? 'error' : ctx.cmds.some((c) => c.name === want) ? 'close' : null;
         L.nudgeChanged = ctx.cmds.some((c) => ['mv', 'cp', 'rm', 'mkdir', 'touch', 'chmod', 'sed'].includes(c.name)) || />/.test(ctx.line);
         if (kind !== L.nudge || JSON.stringify(typo) !== JSON.stringify(L.typo)) { L.nudge = kind; L.typo = typo; drawHintArea(s); }
       }
