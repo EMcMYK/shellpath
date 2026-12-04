@@ -5042,13 +5042,16 @@ Change the permissions of each FILE.
     app.innerHTML = `<div class="lesson" style="--u:var(--${L.unit.color})">
       <div class="lesson-top"><div class="wrap lesson-top-in">
         <button class="key-btn" id="quit" aria-label="Quit lesson"><span class="kb">esc</span>quit</button>
+        <button class="key-btn" id="look-back" aria-label="Look back at earlier steps" ${L.pos > 0 ? '' : 'disabled'}><span class="kb">&lsaquo;</span>back</button>
         <span class="title">${esc(title)}</span>
         <span class="bar-ascii" role="progressbar" aria-valuemin="0" aria-valuemax="${L.queue.length}" aria-valuenow="${L.pos}">${asciiBar(L.pos, L.queue.length, 16)} ${L.pos}/${L.queue.length}</span>
         ${L.practice || L.lesson.challenge ? '' : `<span id="lesson-hp">hp:${hpHTML()}</span>`}
       </div></div>
       <div class="stage"><div class="wrap stage-in" id="stage"></div></div>
       <div class="checkbar" id="bar"><div class="wrap checkbar-in" id="bar-in"></div></div></div>`;
-    document.getElementById('quit').onclick = confirmQuit;
+    document.getElementById('quit').onclick = () => { if (L.viewing !== undefined && L.viewing !== null) returnLive(); confirmQuit(); };
+    document.getElementById('look-back').onclick = () => lookBack(-1);
+    L.viewing = null;
     const st = document.getElementById('stage');
     ({ learn: drawLearn, quiz: drawQuiz, fill: drawFill, task: drawTask, challenge: drawChallenge })[step.type](st, step);
   }
@@ -5105,10 +5108,64 @@ Change the permissions of each FILE.
   }
 
   /* learn */
-  function drawLearn(st, s) {
-    st.innerHTML = `<span class="kind">NEW IDEA</span><h1>${s.title}</h1><div class="prose">${s.body}</div>
+  const learnHTML = (s) => `<span class="kind">NEW IDEA</span><h1>${s.title}</h1><div class="prose">${s.body}</div>
       ${s.example ? `<div class="boxed"><span class="label">example</span><pre class="example">${esc(s.example)}</pre></div>` : ''}
       ${s.explainParts ? `<dl class="parts">${s.explainParts.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>` : ''}`;
+
+  /* ----- Looking back at earlier steps (read only) -----
+     The live step's page is set aside untouched (terminal, typed text, hints) and put back on return. */
+  function lookBack(dir) {
+    const stage = document.getElementById('stage'); const barIn = document.getElementById('bar-in'); const bar = document.getElementById('bar');
+    if (L.viewing === null || L.viewing === undefined) {
+      if (L.pos === 0) return;
+      L.saved = { stage: [...stage.childNodes], bar: [...barIn.childNodes], barClass: bar.className, scroll: stage.parentElement.parentElement.scrollTop };
+      L.viewing = L.pos;
+    }
+    const i = L.viewing + dir;
+    if (i >= L.pos) return returnLive();
+    if (i < 0) return;
+    L.viewing = i;
+    const s = L.queue[i];
+    stage.replaceChildren(); barIn.replaceChildren();
+    stage.innerHTML = `<p class="note"># looking back: step ${i + 1} of ${L.queue.length}. nothing here changes your progress.</p>` + pastStepHTML(s);
+    stage.querySelectorAll('.t-dir').forEach((x) => { x.className = 't-dir-demo'; });
+    bar.className = 'checkbar';
+    barIn.innerHTML = `<div class="verdict hide-sm"><div class="head"><span class="dim">read only</span></div></div>
+      <div class="actions">
+        <button class="key-btn" id="lb-older" ${i > 0 ? '' : 'disabled'}><span class="kb">&lsaquo;</span>older</button>
+        <button class="key-btn" id="lb-newer"><span class="kb">&rsaquo;</span>newer</button>
+        <button class="btn" id="lb-return">return <span class="enter">⏎</span></button>
+      </div>`;
+    document.getElementById('lb-older').onclick = () => lookBack(-1);
+    document.getElementById('lb-newer').onclick = () => lookBack(1);
+    document.getElementById('lb-return').onclick = returnLive;
+    document.getElementById('look-back').disabled = i === 0;
+    stage.parentElement.parentElement.scrollTop = 0;
+  }
+  function returnLive() {
+    if (L.viewing === null || L.viewing === undefined) return;
+    const stage = document.getElementById('stage'); const barIn = document.getElementById('bar-in');
+    stage.replaceChildren(...L.saved.stage); barIn.replaceChildren(...L.saved.bar);
+    document.getElementById('bar').className = L.saved.barClass;
+    document.getElementById('look-back').disabled = L.pos === 0;
+    stage.parentElement.parentElement.scrollTop = L.saved.scroll;
+    L.viewing = null; L.saved = null;
+    if (L.step && (L.step.type === 'task' || L.step.type === 'challenge') && L.term) { L.term.scroll(); L.term.focus(); }
+  }
+  // How an earlier step looked, with its answer filled in.
+  function pastStepHTML(s) {
+    const tag = (t) => s.review ? `<div class="kind-row"><span class="kind review">REVIEW</span></div>` : `<span class="kind">${t}</span>`;
+    switch (s.type) {
+      case 'learn': return learnHTML(s);
+      case 'quiz': return `${tag('QUIZ')}<h1>${s.q}</h1><div class="choices">${s.choices.map((c, k) => `<div class="choice ${k === s.answer ? 'right' : ''}"><span class="key">${k === s.answer ? '[x]' : '[ ]'}</span><span>${esc(c)}</span></div>`).join('')}</div>${s.explain ? `<p class="note">${s.explain}</p>` : ''}`;
+      case 'fill': return `${tag('TYPE THE COMMAND')}<h1>${s.q}</h1><div class="hint"><span class="lbl">answer:</span> <code>${esc(s.answers[0])}</code></div>`;
+      case 'task': return `${tag('YOUR TURN')}<h1>${s.goal}</h1><div class="hint"><span class="lbl">one way to do it:</span> <code>${esc(s.answer)}</code>${s.script ? `<pre class="example">${esc(s.script)}</pre>` : ''}</div>`;
+    }
+    return '';
+  }
+
+  function drawLearn(st, s) {
+    st.innerHTML = learnHTML(s);
     st.querySelectorAll('.t-dir').forEach((x) => { x.className = 't-dir-demo'; });
     setBar('read, then continue', '', '', { label: 'continue', enabled: true, fn: next });
     focusPrimary();
@@ -5455,6 +5512,13 @@ Change the permissions of each FILE.
       else if (e.key.length === 1 && /[a-z0-9./]/i.test(e.key)) hi.focus();
       return;
     }
+    if (L.viewing !== null && L.viewing !== undefined) {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); lookBack(-1); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); lookBack(1); }
+      else if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); returnLive(); }
+      return;
+    }
+    if (e.key === 'ArrowLeft' && !inInput && L.pos > 0 && L.state !== 'quitting') { e.preventDefault(); return lookBack(-1); }
     if (e.key === 'Escape' && L.state !== 'quitting' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); return confirmQuit(); }
     if (L.keys && !inInput) L.keys(e);
     // Enter checks/continues. A clicked quiz answer keeps focus, so treat Enter there the same way
