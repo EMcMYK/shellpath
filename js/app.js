@@ -603,7 +603,7 @@
 
   function renderStep() {
     const step = L.queue[L.pos];
-    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null; L.typo = null; L.nudge = null; L.slips = 0; L.noArgs = null; L.broke = null;
+    L.step = step; L.state = 'idle'; L.sel = null; L.hintLevel = 0; L.goalDone = new Set(); L.usedAnswer = false; L.keys = null; L.typo = null; L.nudge = null; L.slips = 0; L.noArgs = null; L.broke = null; L.failed = null;
     const title = L.practice ? '~/practice/review.sh' : `~/course/${unitDir(L.unit)}/${fileName(L.lesson)}`;
     app.innerHTML = `<div class="lesson" style="--u:var(--${L.unit.color})">
       <div class="lesson-top"><div class="wrap lesson-top-in">
@@ -817,8 +817,10 @@
     };
     const fileTip = L.nudgeChanged ? ' made a typo that changed a file? fix it with another command, or reset the files and try again.' : '';
     const typoTip = L.typo ? `<div class="hint"><span class="lbl">typo?</span> there is no <code>${esc(L.typo.typed)}</code> here. did you mean <code>${esc(L.typo.meant)}</code>? check the spelling and try again.</div>` : '';
-    const brokeTip = L.broke ? `<div class="hint"><span class="lbl">heads up:</span> this step already passed, but your latest <code>${esc(L.broke.file)}</code> gives the wrong result for <code>./${esc(L.broke.file)}${L.broke.args ? ' ' + esc(L.broke.args) : ''}</code>. try running it that way to see what happens.</div>` : '';
-    area.innerHTML = brokeTip + typoTip + (L.nudge && !L.typo ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]}${['dollar', 'noargs'].includes(L.nudge) ? '' : fileTip}</div>` : '') +
+    const brokeTip = L.broke ? `<div class="hint"><span class="lbl">heads up:</span> this step already passed, but with your latest version, <code>./${esc(L.broke.file)}${L.broke.args ? ' ' + esc(L.broke.args) : ''}</code> ${esc(L.broke.want || 'gives the wrong result')}. try running it that way to see what happens.</div>` : '';
+    const f = L.failed;
+    const failTip = f && !L.broke ? `<div class="hint"><span class="lbl">not yet:</span> <code>./${esc(f.file)}${f.args ? ' ' + esc(f.args) : ''}</code> ${f.needInput ? 'stopped to wait for typed input' : esc(f.want || 'gives the wrong result')}. try running it that way to see what it does.</div>` : '';
+    area.innerHTML = brokeTip + failTip + typoTip + (L.nudge && !L.typo && !(f && !L.broke && L.nudge !== 'noargs') ? `<div class="hint"><span class="lbl">tip:</span> ${NUDGE[L.nudge]}${['dollar', 'noargs'].includes(L.nudge) ? '' : fileTip}</div>` : '') +
       (lvl >= 1 ? `<div class="hint"><span class="lbl">hint:</span> ${esc(s.hint)}</div>` : '') +
       (lvl >= 2 ? `<div class="hint"><span class="lbl">type:</span> <code>${esc(s.answer)}</code>${s.script ? `<br><span class="lbl">then write this, save with ^O and exit with ^X:</span><pre class="example">${esc(s.script)}</pre>` : ''}</div>` : '') +
       `<div class="hint-row">${lvl < 2 ? `<button class="linkbtn" id="hint-btn">${lvl === 0 ? 'show a hint' : 'show me the answer'}</button>` : ''}${resetBtn}</div>`;
@@ -887,9 +889,10 @@
         const typo = findTypo(ctx);
         const dollar = /\$/.test(s.answer || '') && !/\$/.test(ctx.line) && ctx.cmds.some((c) => c.name === want);
         L.noArgs = findNoArgs(ctx);
+        L.failed = s.script && ctx.failed ? ctx.failed : null;
         const kind = L.noArgs ? 'noargs' : dollar ? 'dollar' : ctx.code !== 0 ? 'error' : ctx.cmds.some((c) => c.name === want) ? 'close' : null;
         L.nudgeChanged = ctx.cmds.some((c) => ['mv', 'cp', 'rm', 'mkdir', 'touch', 'chmod', 'sed'].includes(c.name)) || />/.test(ctx.line);
-        if (kind !== L.nudge || JSON.stringify(typo) !== JSON.stringify(L.typo)) { L.nudge = kind; L.typo = typo; drawHintArea(s); }
+        if (kind !== L.nudge || JSON.stringify(typo) !== JSON.stringify(L.typo) || L.failed) { L.nudge = kind; L.typo = typo; drawHintArea(s); }
       }
     } else if (s.type === 'challenge') checkGoals(ctx);
   }
