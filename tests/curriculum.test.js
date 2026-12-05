@@ -71,14 +71,14 @@ for (const u of UNITS) for (const l of u.lessons) for (const s0 of (l.steps || [
   for (const a of answers) {
     const words = a.split(' ');
     const first = words[0] === 'sudo' ? words[1] : words[0];
-    if (COMMANDS.includes(first) || first.startsWith('./') || ShellPathOS.KEYWORDS.includes(first) || /^[A-Za-z_]\w*=/.test(first)) passes++;
+    if (COMMANDS.includes(first) || first.startsWith('./') || ShellPathOS.KEYWORDS.includes(first) || /^[A-Za-z_]\w*=/.test(first) || /^[A-Za-z_][\w-]*\(\)/.test(first) || first.startsWith('#!')) passes++;
     else { fails++; console.log(`FAIL ${l.id}: answer "${a}" starts with unknown command`); }
   }
 }
 // All player-facing text should be American English.
 const fs = require('fs');
 const BRITISH = /\b(\w+our(?:s|ed|ing)?|\w+is(?:e|ed|es|ing|ation)|\w+lled|\w+lling|maths|mum|practis\w*|whilst|amongst|centre|metre|licence|defence|offence|programme|grey|recycle bin)\b/gi;
-const OK = new Set(['your', 'yours', 'four', 'hour', 'hours', 'hourly', 'our', 'ours', 'pour', 'tour', 'flour', 'exercise', 'promise', 'otherwise', 'noise', 'precise', 'rise', 'wise', 'surprise', 'advise', 'concise', 'called', 'recalled', 'filled', 'killed', 'installed', 'spelled', 'scrolled', 'controlled', 'rolled', 'pulled', 'scrolling', 'calling', 'telling', 'polling', 'killing', 'filling', 'falling', 'rolling', 'smelled', 'praise', 'exercises', 'gethours', 'spelling', 'misspelled']);
+const OK = new Set(['your', 'yours', 'four', 'hour', 'hours', 'hourly', 'our', 'ours', 'pour', 'tour', 'flour', 'exercise', 'promise', 'otherwise', 'noise', 'precise', 'rise', 'wise', 'surprise', 'advise', 'concise', 'called', 'recalled', 'filled', 'killed', 'installed', 'spelled', 'scrolled', 'controlled', 'rolled', 'pulled', 'scrolling', 'calling', 'telling', 'polling', 'killing', 'filling', 'falling', 'rolling', 'smelled', 'praise', 'exercises', 'gethours', 'spelling', 'misspelled', 'pulling']);
 for (const f of ['js/lessons.js', 'js/app.js', 'js/shell.js', 'README.md']) {
   const text = fs.readFileSync(require('path').join(__dirname, '..', f), 'utf8');
   for (const m of text.matchAll(BRITISH)) {

@@ -55,6 +55,7 @@
     if (S.dailyDay !== dayKey()) { S.dailyXp = 0; S.dailyDay = dayKey(); }
   }
   S.hearts = Math.max(0, Math.min(MAX_HEARTS, Number(S.hearts) || 0));
+  for (const [half, original] of [['u5l2b', 'u5l2'], ['u8q', 'u8l1'], ['u12i', 'u12l1']]) if (S.done[original]) S.done[half] = true;
   tick(); save();
 
   function earn(xp) {
@@ -77,12 +78,20 @@
   const FLAT = [];
   UNITS.forEach((u, ui) => u.lessons.forEach((l, li) => FLAT.push({ unit: u, lesson: l, num: `${ui + 1}.${li + 1}` })));
   const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-  const fileName = (l) => slug(l.title) + (l.challenge ? '.ctf' : '.sh');
+  const fileName = (l) => slug(l.title) + (l.challenge ? '.ctf' : l.reviewOf ? '.quiz' : '.sh');
   const unitDir = (u) => `unit_${String(UNITS.indexOf(u) + 1).padStart(2, '0')}`;
   // Open if already done (new lessons can be added before finished ones) or the one before it is done.
   const isUnlocked = (id) => { const i = FLAT.findIndex((x) => x.lesson.id === id); return i === 0 || !!S.done[id] || !!S.done[FLAT[i - 1].lesson.id]; };
-  const part2Unlocked = () => FLAT.filter((f) => f.unit.part !== 2).every((f) => S.done[f.lesson.id]);
-  const currentId = () => { const x = FLAT.find((f) => !S.done[f.lesson.id]); return x ? x.lesson.id : null; };
+  const part2Unlocked = () => FLAT.filter((f) => f.unit.part !== 2).every((f) => S.done[f.lesson.id]) || FLAT.some((f) => f.unit.part === 2 && S.done[f.lesson.id]);
+  // "You are here": the next lesson after the furthest one finished. (Lessons added earlier in
+  // the course later on stay open for catching up, without pulling the player backwards.)
+  const currentId = () => {
+    let last = -1;
+    FLAT.forEach((f, k) => { if (S.done[f.lesson.id]) last = k; });
+    const ahead = FLAT.find((f, k) => k > last && !S.done[f.lesson.id]);
+    const any = FLAT.find((f) => !S.done[f.lesson.id]);
+    return (ahead || any || { lesson: {} }).lesson.id || null;
+  };
   const doneCount = () => FLAT.filter((f) => S.done[f.lesson.id]).length;
 
   /* ---------- Review pool ----------
@@ -95,7 +104,7 @@
       s._id = f.lesson.id + '#' + si;
       if (s.noReview) return; // only makes sense right after its lesson's own steps
       if (s.type === 'quiz' || s.type === 'fill') REVIEW.push({ id: s._id, fi, step: s });
-      else if (s.type === 'task' && s.recall) REVIEW.push({ id: s._id, fi, step: { type: 'fill', q: s.recall.q, answers: s.recall.answers, hint: s.recall.hint, setup: s.recall.setup } });
+      else if (s.type === 'task' && s.recall) REVIEW.push({ id: s._id, fi, step: { type: 'fill', q: s.recall.q, answers: s.recall.answers, hint: s.recall.hint, setup: s.recall.setup, usesTest: s.recall.usesTest } });
     });
   });
   const missed = (id) => (S.missed && S.missed[id]) || 0;
@@ -109,7 +118,8 @@
   // Weighted pick without replacement: missed questions come back much more often,
   // and recent lessons a little more than old ones.
   function pickReview(pool, n, nowFi) {
-    const items = pool.map((r) => ({ r, w: 1 + 4 * missed(r.id) + (nowFi !== undefined && nowFi - r.fi <= 3 ? 1 : 0) }));
+    const inPart2 = nowFi !== undefined && FLAT[nowFi] && FLAT[nowFi].unit.part === 2;
+    const items = pool.map((r) => ({ r, w: 1 + 4 * missed(r.id) + (nowFi !== undefined && nowFi - r.fi <= 3 ? 2 : 0) + (inPart2 && FLAT[r.fi].unit.part === 2 ? 2 : 0) }));
     const out = [];
     while (out.length < n && items.length) {
       const total = items.reduce((a, x) => a + x.w, 0);
@@ -243,7 +253,7 @@
           const st = done ? '[x]' : isCur ? '[>]' : open ? '[ ]' : '[#]';
           const cls = ['row', done ? 'done' : '', isCur ? 'current' : '', !open ? 'locked' : ''].join(' ');
           const name = slug(l.title);
-          tree.push(`<div class="line" style="--u:var(--${u.color})"><span class="pre">${cPre}${lastL ? '└── ' : '├── '}</span><button class="${cls}" data-lesson="${l.id}" ${open ? '' : 'aria-disabled="true"'} aria-label="${esc(`Lesson ${ui + 1}.${li + 1}: ${l.title}${l.challenge ? ', challenge' : ''}${done ? ', completed' : !open ? ', locked' : ''}`)}"><span class="st">${st}</span> <span class="name">${name}</span><span class="ext ${l.challenge ? 'ctf' : ''}">${l.challenge ? '.ctf' : '.sh'}</span>${isCur ? ' <span class="here">&lt;- you are here</span>' : ''}</button></div>`);
+          tree.push(`<div class="line" style="--u:var(--${u.color})"><span class="pre">${cPre}${lastL ? '└── ' : '├── '}</span><button class="${cls}" data-lesson="${l.id}" ${open ? '' : 'aria-disabled="true"'} aria-label="${esc(`Lesson ${ui + 1}.${li + 1}: ${l.title}${l.challenge ? ', challenge' : ''}${done ? ', completed' : !open ? ', locked' : ''}`)}"><span class="st">${st}</span> <span class="name">${name}</span><span class="ext ${l.challenge ? 'ctf' : ''}">${l.challenge ? '.ctf' : l.reviewOf ? '.quiz' : '.sh'}</span>${isCur ? ' <span class="here">&lt;- you are here</span>' : ''}</button></div>`);
         });
       });
       return tree.join('');
@@ -270,7 +280,7 @@
       </section>
       <section class="block">
         <div class="ps1">${ps1()}tree ~/course/part1_linux_basics</div>
-        <p class="legend">[x] done  [&gt;] next  [ ] open  [#] locked   .ctf = challenge</p>
+        <p class="legend">[x] done  [&gt;] next  [ ] open  [#] locked   .ctf = challenge  .quiz = unit review</p>
         <nav class="tree" aria-label="Part 1: Linux basics">${treeHTML(part1, '~/course/part1_linux_basics')}</nav>
       </section>
       <section class="block part2 ${p2open ? '' : 'sealed'}">
@@ -534,7 +544,7 @@
     const f = FLAT.find((x) => x.lesson.id === id);
     tick();
     if (S.hearts <= 0 && !f.lesson.challenge) return renderNoHearts();
-    const steps = f.lesson.challenge ? [{ type: 'challenge' }] : mixInReview(lessonVersion(f.lesson, chooseVersion(f.lesson.id)), FLAT.indexOf(f));
+    const steps = f.lesson.challenge ? [{ type: 'challenge' }] : f.lesson.reviewOf ? unitReview(f) : mixInReview(lessonVersion(f.lesson, chooseVersion(f.lesson.id)), FLAT.indexOf(f));
     L = { unit: f.unit, lesson: f.lesson, num: f.num, queue: steps, pos: 0, answered: 0, mistakes: 0, startedAt: Date.now(), practice: false, rankBefore: rankOf(S.xp), reviewTotal: 0, reviewOk: 0 };
     L.shell = new Shell(f.lesson.world(), HOME);
     L.term = new Term(L.shell, onCommand);
@@ -545,7 +555,8 @@
   // "new idea" step), so they never split a lesson's explanation from its exercise.
   function mixInReview(steps, fi) {
     const pool = REVIEW.filter((r) => r.fi < fi && S.done[FLAT[r.fi].lesson.id]);
-    const want = steps.length >= 9 ? 3 : steps.length >= 6 ? 2 : 1;
+    const part2 = FLAT[fi] && FLAT[fi].unit.part === 2;
+    const want = (steps.length >= 9 ? 3 : steps.length >= 6 ? 2 : 1) + (part2 ? 1 : 0);
     const picks = pickReview(pool, want, fi);
     if (!picks.length) return steps;
     const slots = [];
@@ -577,6 +588,18 @@
     S.versionHist[id] = round.concat(v);
     save();
     return v;
+  }
+
+  // A Unit review: mostly questions from this unit's lessons, plus a couple from earlier units.
+  function unitReview(f) {
+    const fi = FLAT.indexOf(f);
+    const done = (r) => r.fi < fi && S.done[FLAT[r.fi].lesson.id];
+    const unit = REVIEW.filter((r) => done(r) && FLAT[r.fi].unit === f.unit);
+    const earlier = REVIEW.filter((r) => done(r) && FLAT[r.fi].unit !== f.unit && FLAT[r.fi].unit.part === f.unit.part);
+    const picks = pickReview(unit, 6, fi);
+    picks.push(...pickReview(earlier, 8 - picks.length, fi));
+    if (picks.length < 4) picks.push(...pickReview(REVIEW.filter(done), 6 - picks.length, fi));
+    return shuffle(picks);
   }
 
   function practicePool() {
@@ -772,7 +795,7 @@
   function diagnose(input, s, graded) {
     const first = input.trim().split(/\s+/)[0];
     const want = s.answers[0].split(' ')[0];
-    const known = COMMANDS.includes(first) || KEYWORDS.includes(first) || /^[A-Za-z_]\w*=/.test(first);
+    const known = COMMANDS.includes(first) || KEYWORDS.includes(first) || /^[A-Za-z_]\w*=/.test(first) || /^[A-Za-z_][\w-]*\(\)/.test(first) || first.startsWith('#!');
     let msg;
     if (!known) msg = `<code>${esc(first)}</code> is not a Linux command. `;
     else if (first !== want) msg = `<code>${esc(first)}</code> is a real command, but not the one for this job. `;

@@ -19,8 +19,9 @@ Progress (XP, streak, hearts, finished lessons) is saved in the browser's localS
 
 ## What's inside
 
-- **Part 1, Linux basics:** 7 units and 28 lessons that unlock in order. Each unit ends with a sandbox challenge.
-- **Part 2, Bash scripting:** unlocks once Part 1 is done. 6 more units and 22 lessons: writing scripts in a
+- **Part 1, Linux basics:** 7 units and 29 lessons that unlock in order. Each unit ends with a sandbox challenge.
+- **Part 2, Bash scripting:** unlocks once Part 1 is done. 6 more units and 34 lessons, including a
+  Unit review before each challenge: writing scripts in a
   built-in `nano` editor, variables and `read`, arguments, `if`/tests, loops, functions, `printf`, dates,
   and text processing with `sed` and `awk`. Script tasks are checked by running your script on a hidden
   copy of the machine with fresh inputs, so it has to really work.
@@ -34,6 +35,8 @@ Progress (XP, streak, hearts, finished lessons) is saved in the browser's localS
   file names and commands to type. The first play uses the original. Replays go through the other
   versions in random order before any repeats, so you never get the same version twice in a row.
   Review questions also use a random version.
+- **Extra review for scripting:** nearly every Part 2 task has a recall question, Part 2 lessons
+  mix in more review, and each Part 2 unit has a Unit review lesson before its challenge.
 - **Review as you go:** every lesson mixes in `REVIEW` questions from earlier lessons: a warm-up
   at the start, and longer lessons get one or two more between topics. The pool holds every quiz
   and type-the-command question, plus a command-recall question for the key hands-on tasks.
@@ -54,10 +57,10 @@ Progress (XP, streak, hearts, finished lessons) is saved in the browser's localS
 | 7 Permissions and Power | `rwx`, `chmod`, running scripts, `sudo` |
 | 8 Your First Script | `nano`, `#!/bin/bash`, comments, `./script.sh`, `bash script.sh` |
 | 9 Variables and Input | `name=value`, quotes, `$(cmd)`, `read`, `$1`, `$#`, `$@` |
-| 10 Decisions | exit codes, `$?`, `&&`, `||`, `if`, `[ ]` tests, `else`, `elif`, `exit` |
-| 11 Loops | `for`, `{1..5}`, `$(( ))`, `while`, `while read line` |
-| 12 Real-World Scripts | functions, `local`, `printf`, `date +%F`, a backup tool |
-| 13 Text Processing | `sed` (`s///g`, `-n`, `-i`), `awk` (columns, `-F`, sums, arrays) |
+| 10 Decisions | exit codes, `$?`, `&&`, `||`, `if`, `[ ]` tests, comparing text, `else`, `elif`, `exit` |
+| 11 Loops | `for`, `{1..5}`, math with `$(( ))`, `while`, counters and totals, `while read line` |
+| 12 Real-World Scripts | functions, function arguments, `local`, `printf`, `date +%F`, a backup tool |
+| 13 Text Processing | `sed` (`s///g`, `-n`), `sed -i`, `awk` (columns, `-F`, sums, arrays) |
 
 ## The simulated shell
 
