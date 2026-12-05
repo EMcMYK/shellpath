@@ -102,6 +102,10 @@ for (const f of ['js/lessons.js', 'js/app.js', 'js/shell.js', 'README.md']) {
     [{ answers: ['[ -z "$name" ]'], usesTest: true }, 'if [ -z "$name" ]; then echo "variable is empty"; fi', true],
     [{ answers: ['[ -z "$name" ]'], usesTest: true }, '[ -z "$name" ] && echo empty', true],
     [{ answers: ['[ -z "$name" ]'], usesTest: true }, 'if [ -z "$name" ]; echo "variable is empty"', false],
+    [{ answers: ['chmod +x start.sh'], runnable: 'start.sh', setup: { 'start.sh': 'echo hi\\n' } }, 'chmod 700 start.sh', true],
+    [{ answers: ['chmod +x start.sh'], runnable: 'start.sh', setup: { 'start.sh': 'echo hi\\n' } }, 'chmod u+rwx start.sh', true],
+    [{ answers: ['chmod +x start.sh'], runnable: 'start.sh', setup: { 'start.sh': 'echo hi\\n' } }, 'chmod 644 start.sh', false],
+    [{ answers: ['chmod +x start.sh'], runnable: 'start.sh', setup: { 'start.sh': 'echo hi\\n' } }, 'chmod o+x start.sh', false],
   ];
   for (const [answers, input, want] of cases) {
     const got = C.gradeFill(Array.isArray(answers) ? { answers } : answers, input, w).ok;

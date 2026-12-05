@@ -453,7 +453,7 @@
     u7l1: [['Open nano on a new file', R('Open the file <code>plan.txt</code> in the nano editor.', ['nano plan.txt'])]],
     u7l2: [
       ['Create <code>hello.sh</code>', R('Type the line every bash script should start with.', ['#!/bin/bash', '#!/usr/bin/env bash'])],
-      ['Make <code>hello.sh</code> executable', R('Make the script <code>start.sh</code> executable.', ['chmod +x start.sh', 'chmod u+x start.sh', 'chmod 755 start.sh'], { 'start.sh': '#!/bin/bash\necho start\n' })],
+      ['Make <code>hello.sh</code> executable', Object.assign(R('Make the script <code>start.sh</code> executable.', ['chmod +x start.sh', 'chmod u+x start.sh', 'chmod 755 start.sh'], { 'start.sh': '#!/bin/bash\necho start\n' }), { runnable: 'start.sh' })],
       ['Run it.', R('Run the executable script <code>start.sh</code> in this directory.', ['./start.sh', 'bash start.sh'], EXEC('start.sh', 'echo start'))],
     ],
     u8l1: [
@@ -568,7 +568,7 @@
       Q('Which line is a <b>comment</b> in a bash script?', ['# check the disk', '#!/bin/bash', 'echo "#1"', '// check the disk'], 0, '#! on the first line is special. Other lines starting with # are comments.'),
     ],
     'u7l2#6': [
-      F('Type the command that makes <code>tidy.sh</code> executable.', ['chmod +x tidy.sh', 'chmod u+x tidy.sh', 'chmod 755 tidy.sh', 'chmod a+x tidy.sh', 'chmod 744 tidy.sh', 'chmod 700 tidy.sh'], 'chmod with +x', { 'tidy.sh': '#!/bin/bash\necho tidy\n' }),
+      Object.assign(F('Type the command that makes <code>tidy.sh</code> executable.', ['chmod +x tidy.sh', 'chmod u+x tidy.sh', 'chmod 755 tidy.sh', 'chmod a+x tidy.sh', 'chmod 744 tidy.sh', 'chmod 700 tidy.sh'], 'chmod with +x', { 'tidy.sh': '#!/bin/bash\necho tidy\n' }), { runnable: 'tidy.sh' }),
       F('Type the command that runs the executable script <code>tidy.sh</code> in this directory.', ['./tidy.sh', 'bash tidy.sh'], 'Dot, slash, then the file name.', { 'tidy.sh': { __file: '#!/bin/bash\necho tidy\n', mode: 'rwxr-xr-x' } }),
     ],
     'u8l1#3': [

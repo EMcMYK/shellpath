@@ -558,7 +558,7 @@
             { type: 'task', goal: 'Read the script <code>hello.sh</code> to see what it does.', check: ran('cat', argEnds('hello.sh')), hint: 'cat hello.sh', answer: 'cat hello.sh' },
             { type: 'task', goal: 'Run it with <code>./hello.sh</code>. The <code>./</code> means "the file right here". Expect an error!', check: ranAny('./hello.sh'), hint: 'Dot, slash, then the file name.', answer: './hello.sh', recall: { q: "<code>backup.sh</code> is an executable script in your current directory. Run it.", answers: ["./backup.sh"], setup: { 'backup.sh': { __file: '#!/bin/bash\necho "backup done"\n', mode: 'rwxr-xr-x' } } } },
             { type: 'learn', title: 'chmod +x', body: '<p>"Permission denied" means the file is not marked as executable. <code>chmod</code> changes permissions, and <code>chmod +x</code> adds the execute permission.</p>' },
-            { type: 'task', goal: 'Make <code>hello.sh</code> executable.', check: (c) => { const n = node(c, HOME + '/hello.sh'); return !!n && n.mode[2] === 'x'; }, hint: 'chmod +x hello.sh', answer: 'chmod +x hello.sh', recall: { q: "<code>run.sh</code> is in your current directory. Make it executable.", answers: ["chmod +x run.sh", "chmod u+x run.sh", "chmod a+x run.sh", "chmod 755 run.sh", "chmod 744 run.sh", "chmod 700 run.sh"], setup: { 'run.sh': '#!/bin/bash\necho running\n' } } },
+            { type: 'task', goal: 'Make <code>hello.sh</code> executable.', check: (c) => { const n = node(c, HOME + '/hello.sh'); return !!n && n.mode[2] === 'x'; }, hint: 'chmod +x hello.sh', answer: 'chmod +x hello.sh', recall: { runnable: 'run.sh', q: "<code>run.sh</code> is in your current directory. Make it executable.", answers: ["chmod +x run.sh", "chmod u+x run.sh", "chmod a+x run.sh", "chmod 755 run.sh", "chmod 744 run.sh", "chmod 700 run.sh"], setup: { 'run.sh': '#!/bin/bash\necho running\n' } } },
             { type: 'task', goal: 'Now run it again.', check: (c) => c.code === 0 && ranAny('./hello.sh')(c), hint: './hello.sh', answer: './hello.sh' },
             { type: 'learn', title: 'Permissions as numbers', body: '<p>You will often see permissions written as three digits, one for each group. Add up: <b>r = 4</b>, <b>w = 2</b>, <b>x = 1</b>.</p>', example: '7 = 4+2+1 = rwx\n6 = 4+2   = rw-\n5 = 4+1   = r-x\n4 = 4     = r--\n0         = ---\n\nchmod 755 file  →  rwxr-xr-x' },
             { type: 'quiz', q: 'What permissions does <code>chmod 600 diary.txt</code> give?', choices: ['rw-------', 'rwxrwxrwx', 'r--------', 'rw-rw-rw-'], answer: 0, explain: '6 = rw- for the owner, 0 = --- for the group and everyone else.' },
@@ -996,12 +996,17 @@
     const cleanOut = (o) => o.trim().toLowerCase().replace(/[.!?]+$/, '');
     const tree = (sh) => JSON.stringify(sh.fs.root, (k, v) => (k === 'mtime' ? undefined : v));
     let got;
+    const firstWord = (x) => x.trim().split(/\s+/)[0];
     if (step.setup) { const base = worldFn; worldFn = () => { const w = base(); merge(w.home.learner, JSON.parse(JSON.stringify(step.setup))); return w; }; }
     try { got = tryIt(input); } catch (e) { return { ok: false }; }
+    // "Make it executable" questions: any chmod that lets you run the file counts (700, u+x, 755...).
+    if (step.runnable && firstWord(input) === firstWord(step.answers[0]) && got.r.code === 0) {
+      const f = got.sh.fs.get(HOME + '/' + step.runnable);
+      if (f && f.type === 'file' && f.mode[2] === 'x') return { ok: true, got };
+    }
     // "Type the test" questions: a complete command built around the right test also counts,
     // like  if [ -z "$name" ]; then echo empty; fi  or  [ -z "$name" ] && echo empty
     if (step.usesTest && !/syntax error|unexpected end of file/.test(got.err) && step.answers.some((a) => norm(input).includes(norm(a)))) return { ok: true, got };
-    const firstWord = (x) => x.trim().split(/\s+/)[0];
     try {
       const want = tryIt(step.answers[0]);
       const same = firstWord(input) === firstWord(step.answers[0]) && want.r.code === 0 && got.r.code === 0 &&

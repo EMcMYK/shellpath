@@ -104,7 +104,7 @@
       s._id = f.lesson.id + '#' + si;
       if (s.noReview) return; // only makes sense right after its lesson's own steps
       if (s.type === 'quiz' || s.type === 'fill') REVIEW.push({ id: s._id, fi, step: s });
-      else if (s.type === 'task' && s.recall) REVIEW.push({ id: s._id, fi, step: { type: 'fill', q: s.recall.q, answers: s.recall.answers, hint: s.recall.hint, setup: s.recall.setup, usesTest: s.recall.usesTest } });
+      else if (s.type === 'task' && s.recall) REVIEW.push({ id: s._id, fi, step: { type: 'fill', q: s.recall.q, answers: s.recall.answers, hint: s.recall.hint, setup: s.recall.setup, usesTest: s.recall.usesTest, runnable: s.recall.runnable } });
     });
   });
   const missed = (id) => (S.missed && S.missed[id]) || 0;
