@@ -803,7 +803,10 @@
     const err = graded && graded.got && graded.got.err;
     if (known && err) msg += `<br>if you ran it, you would get: <code>${esc(err.split('\n')[0])}</code><br>`;
     const t = input.trim();
-    if (/^if\b/.test(t) && (!/;\s*then\b|\bthen\b/.test(t) || !/\bfi\s*$/.test(t))) {
+    const closer = /^(if|for|while)\b/.test(t) && /(^|[^;\s])\s+(fi|done)\s*$/.exec(t);
+    if (closer) {
+      msg += ` <code>${closer[2]}</code> needs a <code>;</code> before it (or a new line). without it, bash reads <code>${closer[2]}</code> as just another word for the command before it: <code>...; ${closer[2]}</code><br>`;
+    } else if (/^if\b/.test(t) && (!/;\s*then\b|\bthen\b/.test(t) || !/\bfi\s*$/.test(t))) {
       msg += ' an <code>if</code> needs <code>then</code> before its commands and <code>fi</code> at the end: <code>if [ ... ]; then echo yes; fi</code><br>';
     } else if (/^(for|while)\b/.test(t) && (!/\bdo\b/.test(t) || !/\bdone\s*$/.test(t))) {
       msg += ' a loop needs <code>do</code> before its commands and <code>done</code> at the end.<br>';
